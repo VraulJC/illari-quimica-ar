@@ -1,0 +1,89 @@
+import { GASES } from './gas';
+import type { Mode } from './materials';
+import { EXERCISES } from './mixture';
+import { REACTIONS } from './precipitation';
+
+export type ActivityId = 'materiales' | 'mezcla' | 'precipitados' | 'gases' | 'acidos';
+
+/** Lo que se hace en una mesa. */
+export interface Experiment {
+  name: string;
+  about: string;
+  mode: Mode;
+  /** Cuál de los ejercicios cortos es; sin esto, la mesa tiene la práctica entera. */
+  item?: string;
+}
+
+export interface Laboratory {
+  title: string;
+  /** Nombre que cabe en un letrero. */
+  short: string;
+  about: string;
+  id?: ActivityId;
+  experiments: Experiment[];
+}
+
+const guided = (items: { id: string; name: string }[], about: string): Experiment[] =>
+  items.map(({ id, name }) => ({ name, about, mode: 'basico', item: id }));
+
+export const LABS: Laboratory[] = [
+  {
+    id: 'materiales', title: 'Materiales de laboratorio', short: 'Materiales', about: 'Lleva cada material a su nombre y descubre para qué sirve.',
+    experiments: [
+      { name: 'Ordena con pistas', about: 'Si te equivocas, recibes una pista y pruebas otra vez.', mode: 'basico' },
+      { name: 'Ordena sin pistas', about: 'Los errores se quedan y los ves al entregar.', mode: 'avanzado' },
+    ],
+  },
+  {
+    id: 'mezcla', title: 'Separación de mezclas', short: 'Mezclas', about: 'Separa sólidos y líquidos según sus propiedades.',
+    experiments: [
+      ...guided(EXERCISES, 'Una separación corta, con pistas.'),
+      { name: 'Sal, caliza y arena', about: 'La mezcla completa, sin pistas y con cálculos.', mode: 'avanzado' },
+    ],
+  },
+  {
+    id: 'precipitados', title: 'Precipitación y reactivo limitante', short: 'Precipitación', about: 'Mezcla dos líquidos y obtén un sólido de color.',
+    experiments: [
+      ...guided(REACTIONS, 'Una reacción corta, con pistas.'),
+      { name: 'Rendimiento del PbI₂', about: 'El procedimiento completo, sin pistas y con cálculos.', mode: 'avanzado' },
+    ],
+  },
+  {
+    id: 'gases', title: 'Gases y rendimiento', short: 'Gases', about: 'Produce gases y reconócelos con fuego.',
+    experiments: [
+      ...guided(GASES, 'Produce el gas y pruébalo con fuego, con pistas.'),
+      { name: 'Oxígeno del KClO₃', about: 'Calienta KClO₃ y calcula el rendimiento, sin pistas.', mode: 'avanzado' },
+    ],
+  },
+  {
+    id: 'acidos', title: 'Ácidos y bases', short: 'Ácidos y bases', about: 'Predice si una sustancia es ácida, neutra o básica y compruébalo.',
+    experiments: [{ name: 'Indicador universal', about: 'Seis sustancias y un indicador de color.', mode: 'basico' }],
+  },
+  { title: 'Concentraciones', short: 'Concentraciones', about: 'Prepara soluciones y calcula su molaridad al diluirlas.', experiments: [] },
+  { title: 'Titulación', short: 'Titulación', about: 'Mide la concentración de un ácido con una base.', experiments: [] },
+  { title: 'Equilibrio ácido-base', short: 'Equilibrio', about: 'Trabaja con Ka, pKa y soluciones amortiguadoras.', experiments: [] },
+];
+
+// ---------- Avance ----------
+
+/** Claves de cuando se completaba un nivel entero, para no perder ese avance. */
+const OLD_KEYS: Record<ActivityId, string> = {
+  materiales: 'illari.materiales', mezcla: 'illari.mezcla', precipitados: 'illari.precipitados', gases: 'illari.gases', acidos: 'illari.nivel1',
+};
+const key = (id: ActivityId, experiment: number) => `illari.hecho.${id}.${experiment + 1}`;
+
+export function isDone(lab: number, experiment: number): boolean {
+  const { id, experiments } = LABS[lab];
+  if (!id) return false;
+  const old = experiments[experiment].mode === 'avanzado' ? `${OLD_KEYS[id]}.avanzado` : OLD_KEYS[id];
+  return localStorage.getItem(key(id, experiment)) !== null || localStorage.getItem(old) !== null;
+}
+
+export function markDone(lab: number, experiment: number): void { localStorage.setItem(key(LABS[lab].id!, experiment), '1'); }
+
+/** «Hiciste 2 de 4 experimentos.»; vacío si ninguno. */
+export function progressText(lab: number): string {
+  const total = LABS[lab].experiments.length;
+  const done = LABS[lab].experiments.filter((_, i) => isDone(lab, i)).length;
+  return !done ? '' : done === total ? 'Completado.' : `Hiciste ${done} de ${total} experimentos.`;
+}

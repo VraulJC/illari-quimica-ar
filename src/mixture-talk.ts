@@ -1,7 +1,6 @@
-import type { Basics } from './basics';
-import { EXERCISES, FAULTS, percent, STORE_GOAL, TOOLS, type Mixture, type ToolId } from './mixture';
+import { FAULTS, percent, STORE_GOAL, TOOLS, type Mixture, type ToolId } from './mixture';
 import { grams } from './practice';
-import { type Context, howToUse, list, type Talk, talkCalculation, talkSeries } from './talk';
+import { type Context, howToUse, list, type Talk, talkCalculation } from './talk';
 
 const WORKING: Record<ToolId, [string, string]> = {
   piceta: ['Agregando agua destilada', 'Mantén el frasco ahí hasta completar la barra.'],
@@ -57,6 +56,10 @@ export function talkMixture(mix: Mixture, context: Context): Talk {
     };
   }
   const { result, sample, faults } = mix;
+  if (exercise) {
+    const parts = (['sal', 'caliza', 'arena'] as const).filter((key) => sample[key]).map((key) => `${key} ${grams(sample[key])}`);
+    return { title: `${exercise.name}: separación lista`, body: exercise.idea, numbers: `Había: ${list(parts)}.`, actions: closing() };
+  }
   const line = (c: typeof sample) => `sal ${percent(c.sal)}, caliza ${percent(c.caliza)}, arena ${percent(c.arena)}`;
   return {
     title: faults.length ? `${student}, las masas no coinciden con la muestra` : `${student}, separaste la mezcla`,
@@ -67,15 +70,3 @@ export function talkMixture(mix: Mixture, context: Context): Talk {
     actions: closing(),
   };
 }
-
-export const talkBasics = (basics: Basics, context: Context): Talk => talkSeries(basics, {
-  items: EXERCISES,
-  one: 'separación',
-  many: 'separaciones',
-  next: 'En avanzado las unirás para separar una mezcla de sal, caliza y arena.',
-  during: talkMixture,
-  result: ({ exercise, sample }) => {
-    const parts = (['sal', 'caliza', 'arena'] as const).filter((key) => sample[key]).map((key) => `${key} ${grams(sample[key])}`);
-    return { title: `${exercise!.name}: separación lista`, body: exercise!.idea, numbers: `Había: ${list(parts)}.` };
-  },
-}, context);

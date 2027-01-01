@@ -1,4 +1,3 @@
-import type { Series } from './basics';
 import type { Practice, Routine } from './practice';
 
 /** Lo que dice el panel. */
@@ -48,12 +47,12 @@ export function talkCalculation(practice: Practice, { act, finishButton, onCompl
 interface RoutineText {
   /** Mientras se usa algo. */
   working: Omit<Talk, 'actions'> | null;
-  /** Al empezar el nivel avanzado. */
+  /** Al empezar en avanzado. */
   start: Omit<Talk, 'actions'>;
   /** Cómo hacer el paso actual, en básico. */
   help: string;
-  /** El resultado del nivel avanzado. */
-  result(): Omit<Talk, 'actions' | 'numbers'>;
+  /** Qué se obtuvo al terminar. */
+  result(): Omit<Talk, 'actions'>;
 }
 
 /** Una práctica de principio a fin: usar, guardar, responder y cerrar. */
@@ -92,49 +91,5 @@ export function talkRoutine<T extends string, P extends string>(
       actions: closing(),
     };
   }
-  return { ...result(), numbers: `Cálculos correctos: ${run.rightCalculations} de ${run.calculations.length}`, actions: closing() };
-}
-
-interface SeriesText<Id extends string, Run> {
-  items: { id: Id; name: string }[];
-  /** «separación» o «reacción», y su plural. */
-  one: string;
-  many: string;
-  /** Qué viene en avanzado. */
-  next: string;
-  during(run: Run, context: Context): Talk;
-  /** Resumen de un ejercicio terminado. */
-  result(run: Run): Omit<Talk, 'actions'>;
-}
-
-/** El nivel básico: elegir un ejercicio, hacerlo y seguir con otro. */
-export function talkSeries<Id extends string, Run extends { complete: boolean; finish(): void }>(
-  series: Series<Id, Run>, { items, one, many, next, during, result }: SeriesText<Id, Run>, context: Context,
-): Talk {
-  const { student, act, finishButton, closing, onComplete } = context;
-  const { current, left, done } = series;
-  const total = items.length;
-  if (series.phase === 'completo') {
-    return {
-      title: series.complete ? `${student}, hiciste las ${total} ${many}` : `${student}, terminaste ${done} de ${total} ${many}`,
-      body: series.complete ? next : 'El reporte indica lo que faltó.',
-      actions: closing(),
-    };
-  }
-  if (series.choosing) {
-    return {
-      title: done ? `Elige otra ${one}` : `Elige una ${one}`,
-      body: done ? `Llevas ${done} de ${total}.` : 'Son cortas e independientes. Hazlas en el orden que quieras.',
-      actions: [...items.filter((e) => left.includes(e.id)).map((e) => act(e.name, () => series.choose(e.id), 'primary')), finishButton()],
-    };
-  }
-  // Terminar un ejercicio no es terminar la práctica.
-  if (!current.complete) return during(current, { ...context, onComplete: () => {} });
-  return {
-    ...result(current),
-    actions: [act(left.length ? `Elegir otra ${one}` : 'Terminar', () => {
-      series.next();
-      if (series.complete) onComplete();
-    }, 'primary wide')],
-  };
+  return { numbers: `Cálculos correctos: ${run.rightCalculations} de ${run.calculations.length}`, ...result(), actions: closing() };
 }

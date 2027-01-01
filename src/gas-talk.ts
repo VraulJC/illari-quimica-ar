@@ -1,7 +1,6 @@
-import type { Gases } from './basics';
-import { GAS_SLIPS, GASES, type GasRun, isSubstance, SUBSTANCES } from './gas';
+import { GAS_SLIPS, type GasRun, isSubstance, SUBSTANCES } from './gas';
 import { percent, summary } from './practice';
-import { type Context, howToUse, list, type Talk, talkRoutine, talkSeries } from './talk';
+import { type Context, howToUse, list, type Talk, talkRoutine } from './talk';
 
 function working(run: GasRun): Omit<Talk, 'actions'> | null {
   const { active, reaction } = run;
@@ -25,16 +24,11 @@ export const talkGas = (run: GasRun, context: Context): Talk => talkRoutine(run,
     body: `Tú decides cuánto KClO₃ usar. El O₂ sale del tubo, así que se mide por la masa que falta. ${howToUse(context.useHands)}`,
   },
   help: run.step === 2 ? 'Toma el tapón de la mesa y ponlo en el tubo.' : run.step === 3 ? 'Acerca la astilla encendida al tubo.' : run.step ? '' : howToUse(context.useHands),
-  result: () => (run.slips.length
+  result: () => (run.reaction ? {
+    title: `Obtuviste ${run.reaction.name.toLowerCase()}, ${run.reaction.gas}`,
+    body: run.reactants ? `${run.reaction.idea} ${summary(...run.reactants)}` : run.reaction.idea,
+    numbers: run.reaction.equation,
+  } : run.slips.length
     ? { title: `${context.student}, el rendimiento no es confiable`, body: `Salió ${percent(run.yielded!)}. Lo alteró: ${list(run.slips.map((s) => GAS_SLIPS[s].short))}.` }
     : { title: `${context.student}, obtuviste O₂`, body: `Rendimiento: ${percent(run.yielded!)}. No llega a 100 % porque algo de KClO₃ queda sin descomponerse.` }),
-}, context);
-
-export const talkGases = (series: Gases, context: Context): Talk => talkSeries(series, {
-  items: GASES.map(({ id, name }) => ({ id, name })),
-  one: 'reacción',
-  many: 'reacciones',
-  next: 'En avanzado medirás cuánto oxígeno sale del KClO₃ al calentarlo.',
-  during: talkGas,
-  result: ({ reaction, reactants }) => ({ title: `Obtuviste ${reaction!.name.toLowerCase()}, ${reaction!.gas}`, body: reactants ? `${reaction!.idea} ${summary(...reactants)}` : reaction!.idea, numbers: reaction!.equation }),
 }, context);

@@ -27,23 +27,29 @@
         <p id="demo-text"></p>
         <input id="demo-range" type="range" min="0" max="14" step="0.1" value="9" aria-label="pH" />
       </section>
-      <button id="walk" type="button" class="primary">Entrar al laboratorio</button>
-      <h2 id="direct">O ve directo a una sala</h2>
-      <ol id="levels"></ol>
+      <button id="walk" type="button" class="primary">Entrar a la sala de espera</button>
+      <button id="direct" type="button">Navegación convencional</button>
+      <h2 id="list-title">Laboratorios de Química</h2>
+      <ol id="labs"></ol>
     </main>
 
     <div id="campus" hidden>
-      <canvas id="plan" role="img" aria-label="Plano del laboratorio, con un pasillo y salas a los lados"></canvas>
+      <nav id="top" aria-label="Recorrido">
+        <button id="conventional" type="button" data-icon="lista">Navegación convencional</button>
+        <button id="go" type="button" data-icon="plano">Ir a</button>
+        <button id="dress" type="button" data-icon="avatar" aria-label="Mi avatar" title="Mi avatar"></button>
+      </nav>
+      <canvas id="plan" role="img" aria-label="Recorrido visto desde arriba, con tu avatar"></canvas>
       <section id="guide">
         <div id="where">
           <div id="room" aria-live="polite"></div>
-          <button id="leave" type="button" class="square" aria-label="Salir" title="Salir"><svg class="icon" aria-hidden="true"><use href="#i-salir" /></svg></button>
+          <button id="act" type="button" class="primary" data-icon="usar" hidden><span id="act-text"></span></button>
         </div>
         <div id="pad" role="group" aria-label="Mover">
-          <button type="button" data-go="arriba" aria-label="Arriba"></button>
-          <button type="button" data-go="izquierda" aria-label="Izquierda"></button>
-          <button type="button" data-go="abajo" aria-label="Abajo"></button>
-          <button type="button" data-go="derecha" aria-label="Derecha"></button>
+          <button type="button" data-go="arriba" data-icon="flecha" aria-label="Arriba"></button>
+          <button type="button" data-go="izquierda" data-icon="flecha" aria-label="Izquierda"></button>
+          <button type="button" data-go="abajo" data-icon="flecha" aria-label="Abajo"></button>
+          <button type="button" data-go="derecha" data-icon="flecha" aria-label="Derecha"></button>
         </div>
       </section>
     </div>
@@ -51,16 +57,12 @@
     <dialog id="who" aria-labelledby="who-title">
       <form id="who-form" novalidate>
         <h2 id="who-title"></h2>
+        <p id="who-about"></p>
         <div id="who-person">
         <label for="student">Nombre o pseudónimo</label>
         <input id="student" type="text" maxlength="40" autocomplete="name" autocapitalize="words" enterkeyhint="go" aria-describedby="who-note" />
         <p id="who-note">Aparecerá en el reporte que podrás enviar a tu profesor o profesora al terminar.</p>
         </div>
-        <fieldset id="who-mode">
-          <legend>Dificultad</legend>
-          <label><input type="radio" name="mode" value="basico" checked /><span><b>Básico</b> <span id="about-basic"></span></span></label>
-          <label><input type="radio" name="mode" value="avanzado" /><span><b>Avanzado</b> <span id="about-advanced"></span></span></label>
-        </fieldset>
         <fieldset>
           <legend>Cómo vas a trabajar</legend>
           <label><input type="radio" name="control" value="manos" checked /><span><b>Con cámara y manos</b> Junta los dedos para tomar y ábrelos para soltar.</span></label>
@@ -73,13 +75,16 @@
       </form>
     </dialog>
 
+    <dialog id="places" class="pixel" aria-labelledby="places-title"></dialog>
+    <dialog id="wardrobe" class="pixel" aria-labelledby="wardrobe-title"></dialog>
+
     <div id="lab" hidden>
       <video id="camera" playsinline muted></video>
       <canvas id="plates" aria-hidden="true"></canvas>
       <canvas id="scene"></canvas>
       <div id="cursor" hidden></div>
       <div id="bar">
-        <button id="exit" type="button" class="square" aria-label="Salir de la sala" title="Salir de la sala"><svg class="icon" aria-hidden="true"><use href="#i-salir" /></svg></button>
+        <button id="exit" type="button" class="square" aria-label="Salir del experimento" title="Salir del experimento"><svg class="icon" aria-hidden="true"><use href="#i-salir" /></svg></button>
         <p id="hand" hidden><svg class="icon" aria-hidden="true"><use id="hand-icon" href="#i-mano" /></svg><span id="hand-status" role="status"></span></p>
         <button id="help" type="button" class="square" aria-label="Ayuda: reacción química" title="Ayuda" aria-expanded="false" aria-controls="reaction"><svg class="icon" aria-hidden="true"><use href="#i-ayuda" /></svg></button>
         <button id="flip" type="button" class="square" aria-label="Cambiar de cámara" title="Cambiar de cámara" hidden><svg class="icon" aria-hidden="true"><use href="#i-girar" /></svg></button>

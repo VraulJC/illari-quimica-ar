@@ -1,12 +1,11 @@
 import { MATERIALS, MODE_NAMES, QUESTION, type Mode, Sorting } from './materials';
-import { FAULTS, percent, Mixture, TOOLS, toolName, type Composition, EXERCISES, type ProductId, type ToolId } from './mixture';
-import { GAS_SLIPS, GASES, GasRun, gasToolName } from './gas';
+import { FAULTS, percent, Mixture, TOOLS, toolName, type Composition, type ProductId, type ToolId } from './mixture';
+import { GAS_SLIPS, GasRun, gasToolName } from './gas';
 import { grams, mmol, number, type Practice as Exercise, percent as portion, type Routine, summary } from './practice';
-import { Basics, Gases, Precipitations, type Series } from './basics';
-import { instrumentName, Precipitation, REACTIONS, REAGENTS, SLIPS, type InstrumentId, type OutcomeId } from './precipitation';
+import { instrumentName, Precipitation, REAGENTS, SLIPS, type InstrumentId, type OutcomeId } from './precipitation';
 import { BAD, formatDate, formatDuration, GOOD, GREY, plural, Sheet, type Cell } from './sheet';
 
-type Practice = Sorting | Mixture | Basics | Precipitation | Precipitations | GasRun | Gases;
+type Practice = Sorting | Mixture | Precipitation | GasRun;
 
 const BLANK = '______________________________';
 
@@ -15,7 +14,7 @@ function opening(sheet: Sheet, practice: Pick<Exercise, 'mode' | 'complete' | 'd
     ['Estudiante', sheet.clean(student) || BLANK],
     ['Fecha', formatDate(date)],
     ['Duración', formatDuration(practice.duration)],
-    ['Nivel', `${MODE_NAMES[practice.mode]}. ${practice.complete ? 'Práctica completa' : `Práctica incompleta: ${unfinished}`}`],
+    ['Modalidad', `${MODE_NAMES[practice.mode]}. ${practice.complete ? 'Práctica completa' : `Práctica incompleta: ${unfinished}`}`],
   ]);
 }
 
@@ -79,76 +78,61 @@ interface Run extends Exercise {
   misstored: { product: string }[];
   allStored: boolean;
 }
-interface SeriesPage<R> {
+interface ExercisePage {
   title: string;
-  many: string;
-  items: { id: string; name: string; steps: number }[];
-  /** Preguntas de un ejercicio que aún no llegó a ellas. */
-  questions?: number;
-  tool(run: R, id: string): string;
-  product(run: R, id: string): string;
+  /** Preguntas que tiene, si aún no llegó a ellas. */
+  questions: number;
+  tool(id: string): string;
+  product(id: string): string;
 }
 
-/** Básico: cada ejercicio con sus pasos y su pregunta. */
-async function seriesReport<Id extends string, R extends Run>(
-  series: Series<Id, R>, { title, many, items, questions = 1, tool, product }: SeriesPage<R>, student: string, date: Date, logo?: Uint8Array,
-): Promise<Uint8Array> {
+/** Básico: los pasos y las preguntas de un ejercicio corto. */
+async function exerciseReport(run: Run, { title, questions, tool, product }: ExercisePage, student: string, date: Date, logo?: Uint8Array): Promise<Uint8Array> {
   const sheet = await Sheet.create(title, logo);
-  opening(sheet, series, student, date, `terminó ${series.done} de ${items.length} ${many}`);
-  const runs = [...series.runs.values()];
-  const rows = (run: R) => run.goals.map((goal, i) => {
+  const rows = run.goals.map((goal, i) => {
     const storing = i === run.goals.length - 1;
-    const wrong = run.wrong.filter((w) => w.step === i).map((w) => tool(run, w.tool));
-    const chosen = storing ? run.misstored.map((m) => product(run, m.product).toLowerCase()) : wrong;
+    const chosen = storing ? run.misstored.map((m) => product(m.product).toLowerCase()) : run.wrong.filter((w) => w.step === i).map((w) => tool(w.tool));
     return { goal, misses: chosen.length, done: storing ? run.allStored : i < run.used.length, chosen: [...new Set(chosen)].join(', ') };
   });
-  const sum = (count: (run: R) => number) => runs.reduce((n, run) => n + count(run), 0);
-  const mistakes = sum((run) => run.wrong.length + run.misstored.length);
+  opening(sheet, run, student, date, `hizo ${rows.filter((row) => row.done).length} de ${rows.length} pasos`);
+  const mistakes = run.wrong.length + run.misstored.length;
   sheet.figures([
-    [`${sum((run) => rows(run).filter((row) => row.done && !row.misses).length)} de ${items.reduce((n, e) => n + e.steps, 0)}`, 'pasos al primer intento'],
-    [`${sum((run) => run.rightCalculations)} de ${items.reduce((n, { id }) => n + (series.runs.get(id as Id)?.calculations.length || questions), 0)}`, 'preguntas al primer intento'],
+    [`${rows.filter((row) => row.done && !row.misses).length} de ${rows.length}`, 'pasos al primer intento'],
+    [`${run.rightCalculations} de ${run.calculations.length || questions}`, 'preguntas al primer intento'],
     [String(mistakes), mistakes === 1 ? 'elección equivocada' : 'elecciones equivocadas'],
   ]);
-  for (const { id, name } of items) {
-    const run = series.runs.get(id as Id);
-    // El ejercicio entero va en la misma página.
-    sheet.heading(name, run ? 190 : 90);
-    if (!run) { sheet.text('Sin hacer.', { color: GREY }); continue; }
-    sheet.table([265, 92, 150], ['Paso', 'Resultado', 'Eligió por error'], rows(run).map(({ goal, misses, done, chosen }, i): Cell[] => [
-      { text: `${i + 1}. ${goal}` },
-      { text: misses ? plural(misses, 'error', 'errores') : done ? 'Acierto' : 'Sin hacer', bold: true, color: misses ? BAD : done ? GOOD : GREY },
-      { text: chosen },
-    ]));
-    sheet.gap(8);
+  sheet.heading('Procedimiento');
+  sheet.table([265, 92, 150], ['Paso', 'Resultado', 'Eligió por error'], rows.map(({ goal, misses, done, chosen }, i): Cell[] => [
+    { text: `${i + 1}. ${goal}` },
+    { text: misses ? plural(misses, 'error', 'errores') : done ? 'Acierto' : 'Sin hacer', bold: true, color: misses ? BAD : done ? GOOD : GREY },
+    { text: chosen },
+  ]));
+  if (run.calculations.length) {
+    sheet.heading('Preguntas', 70);
     calculations(sheet, run);
   }
   return sheet.save();
 }
 
-const basicsReport = (basics: Basics, ...rest: [string, Date, Uint8Array?]) => seriesReport(basics, {
-  title: 'Separación de mezclas',
-  many: 'separaciones',
-  items: EXERCISES.map(({ id, name, steps }) => ({ id, name, steps: steps.length + 1 })),
-  tool: (_, id) => toolName(id as ToolId),
-  product: (run, id) => run.productName(id as ProductId),
+const mixtureExercise = (mix: Mixture, ...rest: [string, Date, Uint8Array?]) => exerciseReport(mix, {
+  title: `Separación de mezclas: ${mix.exercise!.name.toLowerCase()}`,
+  questions: 1,
+  tool: (id) => toolName(id as ToolId),
+  product: (id) => mix.productName(id as ProductId),
 }, ...rest);
 
-const precipitationsReport = (series: Precipitations, ...rest: [string, Date, Uint8Array?]) => seriesReport(series, {
-  title: 'Precipitación',
-  many: 'reacciones',
+const precipitationExercise = (run: Precipitation, ...rest: [string, Date, Uint8Array?]) => exerciseReport(run, {
+  title: `Precipitación: ${run.reaction.solid}`,
   questions: 2,
-  items: REACTIONS.map(({ id, name, solid }) => ({ id, name: `${name}: ${solid}`, steps: 4 })),
-  tool: (_, id) => instrumentName(id as InstrumentId),
-  product: (run, id) => run.productName(id as OutcomeId),
+  tool: (id) => instrumentName(id as InstrumentId),
+  product: (id) => run.productName(id as OutcomeId),
 }, ...rest);
 
-const gasesReport = (series: Gases, ...rest: [string, Date, Uint8Array?]) => seriesReport(series, {
-  title: 'Obtención de gases',
-  many: 'reacciones',
+const gasExercise = (run: GasRun, ...rest: [string, Date, Uint8Array?]) => exerciseReport(run, {
+  title: `Obtención de gases: ${run.reaction!.gas}`,
   questions: 2,
-  items: GASES.map(({ id, name, gas }) => ({ id, name: `${name}: ${gas}`, steps: 5 })),
-  tool: (_, id) => gasToolName(id as Parameters<typeof gasToolName>[0]),
-  product: (run, id) => run.productName(id as 'gas'),
+  tool: (id) => gasToolName(id as Parameters<typeof gasToolName>[0]),
+  product: (id) => run.productName(id as 'gas'),
 }, ...rest);
 
 interface RoutinePage<T> {
@@ -290,11 +274,9 @@ async function mixtureReport(mix: Mixture, student: string, date: Date, logo?: U
 
 export function buildReport(practice: Practice, student: string, date = new Date(), logo?: Uint8Array): Promise<Uint8Array> {
   if (practice instanceof Sorting) return sortingReport(practice, student, date, logo);
-  if (practice instanceof Basics) return basicsReport(practice, student, date, logo);
-  if (practice instanceof Precipitations) return precipitationsReport(practice, student, date, logo);
-  if (practice instanceof Gases) return gasesReport(practice, student, date, logo);
-  if (practice instanceof GasRun) return gasReport(practice, student, date, logo);
-  return practice instanceof Precipitation ? precipitationReport(practice, student, date, logo) : mixtureReport(practice, student, date, logo);
+  if (practice instanceof GasRun) return practice.reaction ? gasExercise(practice, student, date, logo) : gasReport(practice, student, date, logo);
+  if (practice instanceof Precipitation) return (practice.mode === 'basico' ? precipitationExercise : precipitationReport)(practice, student, date, logo);
+  return (practice.exercise ? mixtureExercise : mixtureReport)(practice, student, date, logo);
 }
 
 /** Sin el logo el reporte sale igual, con el nombre en texto. */
@@ -316,7 +298,7 @@ export function reportName(activity: string, student: string, mode: Mode, date: 
 
 export async function reportFile(practice: Practice, student: string, date = new Date()): Promise<File> {
   const bytes = await buildReport(practice, student, date, await loadLogo());
-  const name = reportName(practice instanceof Sorting ? 'materiales' : practice instanceof Basics || practice instanceof Mixture ? 'mezclas' : practice instanceof Gases || practice instanceof GasRun ? 'gases' : 'precipitacion', student, practice.mode, date);
+  const name = reportName(practice instanceof Sorting ? 'materiales' : practice instanceof Mixture ? 'mezclas' : practice instanceof GasRun ? 'gases' : 'precipitacion', student, practice.mode, date);
   return new File([bytes as Uint8Array<ArrayBuffer>], name, { type: 'application/pdf' });
 }
 

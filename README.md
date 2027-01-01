@@ -1,8 +1,19 @@
 # Illari: laboratorio de química en realidad aumentada
 
-App web para Android que enseña química básica. El laboratorio 3D aparece sobre la imagen de la cámara y los frascos se toman y vierten con la mano. También se puede usar con el dedo, sin cámara. Las salas se recorren con un avatar, usando las flechas del teclado o cuatro botones.
+App web para Android que enseña química básica. El laboratorio 3D aparece sobre la imagen de la cámara y los frascos se toman y vierten con la mano. También se puede usar con el dedo, sin cámara. Los laboratorios se recorren con un avatar en pixel art, usando las flechas del teclado o cuatro botones.
 
-## Niveles
+## Recorrido
+
+- **Sala de espera:** puertas de Química, Biología y Física. Las dos últimas están en construcción.
+- **Pasillo de Química:** una puerta por laboratorio.
+- **Laboratorio:** una mesa por experimento. Se entra al experimento desde su mesa.
+- **Navegación convencional:** la lista de laboratorios y experimentos, sin caminar.
+- **Ir a:** lleva directo a la sala de espera, al pasillo o a un laboratorio.
+- **Mi avatar:** peinado, traje, colores y accesorios. Se guarda en el dispositivo.
+
+## Laboratorios
+
+Los experimentos cortos, con pistas, son la modalidad básica; el último de cada laboratorio es la avanzada.
 
 1. **Materiales de laboratorio**: listo. Se ordenan 12 materiales llevándolos a su nombre. En básico se corrige en el momento; en avanzado los errores quedan puestos hasta entregar. Se pide un nombre o pseudónimo al empezar y al final se envía o descarga un reporte en PDF con los aciertos y errores. Se puede finalizar antes de completarla.
 2. **Separación de mezclas**: listo. En básico son tres separaciones cortas: arena y sal, agua salada, caliza y arena. En avanzado se separa una mezcla de sal, caliza y arena, y los errores alteran las masas. Se vierte, agita y calienta a mano, y los productos se guardan en un estante.
@@ -27,7 +38,7 @@ App web para Android que enseña química básica. El laboratorio 3D aparece sob
 
 La imagen de la cámara se procesa en el teléfono.
 
-Los íconos son de [Phosphor Icons](https://phosphoricons.com), con licencia MIT.
+Los íconos son de [Phosphor Icons](https://phosphoricons.com), con licencia MIT. La letra del recorrido es [Jersey 15](https://github.com/scfried/soft-type-jersey), con licencia OFL. Los dibujos del recorrido son propios.
 
 ## Desarrollo
 
@@ -47,13 +58,17 @@ En un teléfono, la cámara solo funciona si la página se abre con `https`.
 - `src/materials.ts`: materiales y reglas de Materiales de laboratorio
 - `src/gestures.ts`: convierte los puntos de la mano en pinza y giro
 - `src/hands.ts`: cámara y MediaPipe
-- `src/building.ts`: plano del edificio, paredes y puertas
-- `src/campus.ts`: dibujo del plano y recorrido del avatar
+- `src/course.ts`: laboratorios, experimentos y avance
+- `src/world.ts`: escenas del recorrido, paredes, puertas y mesas
+- `src/campus.ts`: cámara, movimiento y dibujo del recorrido
+- `src/tiles.ts`: suelos, paredes y muebles en pixel art
+- `src/avatar.ts`: avatar y sus posturas
+- `src/pixels.ts`, `src/icons.ts`: dibujo por píxeles e íconos
+- `src/campus-menus.ts`: ventanas «Ir a» y «Mi avatar»
 - `src/mixture.ts`: procedimiento, masas y cálculos de la separación
 - `src/precipitation.ts`: reacciones, procedimiento y cálculos de la precipitación
 - `src/gas.ts`: gases, descomposición del KClO₃ y cálculos
 - `src/practice.ts`: lo común a las prácticas sobre la mesa: fases, preguntas y duración
-- `src/basics.ts`: los ejercicios cortos del nivel básico
 - `src/talk.ts`, `src/mixture-talk.ts`, `src/precipitation-talk.ts`, `src/gas-talk.ts`: textos de esas prácticas
 - `src/bench.ts`: mesa y estantes comunes: tomar, usar, soltar y guardar
 - `src/mixlab.ts`, `src/preciplab.ts`, `src/gaslab.ts`: escena de cada práctica

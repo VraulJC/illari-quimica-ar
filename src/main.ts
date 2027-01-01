@@ -1,4 +1,5 @@
 import '@fontsource-variable/montserrat';
+import '@fontsource/jersey-15/400.css';
 import './style.css';
 import { registerSW } from 'virtual:pwa-register';
 import {
@@ -9,18 +10,21 @@ import type { HandTracker } from './hands';
 import type { WebGLRenderer } from 'three';
 import type { Stage } from './stage';
 import { CHALLENGE, hintText, Level1, MAX_HINTS, SUBSTANCES } from './level1';
-import type { Direction } from './building';
+import { loadLook } from './avatar';
 import { Campus } from './campus';
-import { Basics, Gases, Precipitations } from './basics';
-import { GasRun } from './gas';
-import { talkGas, talkGases } from './gas-talk';
-import { Mixture } from './mixture';
-import { talkBasics, talkMixture } from './mixture-talk';
-import { Precipitation } from './precipitation';
-import { talkPrecipitation, talkPrecipitations } from './precipitation-talk';
+import { type ActivityId, isDone, LABS, markDone, progressText } from './course';
+import { type GasId, GasRun } from './gas';
+import { talkGas } from './gas-talk';
+import { type ExerciseId, Mixture } from './mixture';
+import { talkMixture } from './mixture-talk';
+import { Precipitation, type ReactionId } from './precipitation';
+import { talkPrecipitation } from './precipitation-talk';
 import type { Chemistry } from './practice';
 import type { Talk } from './talk';
 import { MATERIALS, type Mode, QUESTION, ROUNDS, Sorting } from './materials';
+import { icon } from './icons';
+import { openPlaces, setupWardrobe } from './campus-menus';
+import type { Direction, Scene, Thing } from './world';
 
 registerSW({ immediate: true });
 
@@ -40,66 +44,48 @@ const button = (text: string, onClick: (e: MouseEvent) => void, className = '') 
 
 // ---------- Inicio ----------
 
-type ActivityId = 'materiales' | 'mezcla' | 'precipitados' | 'gases' | 'acidos';
-const DONE_KEYS: Record<ActivityId, string> = { materiales: 'illari.materiales', mezcla: 'illari.mezcla', precipitados: 'illari.precipitados', gases: 'illari.gases', acidos: 'illari.nivel1' };
-const advancedKey = (id: ActivityId) => `${DONE_KEYS[id]}.avanzado`;
-const LEVELS: { title: string; about: string; short?: string; id?: ActivityId }[] = [
-  { id: 'materiales', title: 'Materiales de laboratorio', short: 'Materiales', about: 'Ordena un estante: lleva cada material a su nombre y descubre para qué sirve.' },
-  { id: 'mezcla', title: 'Separación de mezclas', short: 'Mezclas', about: 'Haz tres separaciones cortas y, en avanzado, separa una mezcla de sal, caliza y arena.' },
-  { id: 'precipitados', title: 'Precipitación y reactivo limitante', short: 'Precipitación', about: 'Mezcla dos líquidos, obtén un sólido de color y, en avanzado, calcula el rendimiento.' },
-  { id: 'gases', title: 'Gases y rendimiento', short: 'Gases', about: 'Produce tres gases y reconócelos con fuego. En avanzado, obtén oxígeno y calcula el rendimiento.' },
-  { id: 'acidos', title: 'Ácidos y bases', about: 'Predice si seis sustancias son ácidas, neutras o básicas y compruébalo con un indicador.' },
-  { title: 'Concentraciones', about: 'Prepara soluciones y calcula su molaridad al diluirlas.' },
-  { title: 'Titulación', about: 'Mide la concentración de un ácido con una base.' },
-  { title: 'Equilibrio ácido-base', short: 'Equilibrio', about: 'Trabaja con Ka, pKa y soluciones amortiguadoras.' },
-];
-
-/** En qué dificultades se completó; vacío si en ninguna. */
-function doneText(id: ActivityId): string {
-  const basic = localStorage.getItem(DONE_KEYS[id]) !== null;
-  const advanced = id !== 'acidos' && localStorage.getItem(advancedKey(id)) !== null;
-  if (!basic && !advanced) return '';
-  return `Completado${id === 'acidos' ? '' : basic && advanced ? ' en básico y avanzado' : advanced ? ' en avanzado' : ' en básico'}.`;
-}
+/** Una mesa: el laboratorio y el experimento. */
+interface Spot { lab: number; experiment: number }
 
 function renderHome(): void {
-  $('levels').replaceChildren(
-    ...LEVELS.map(({ id, title, about }, i) => {
-      const li = el('li');
-      li.append(el('h2', `Nivel ${i + 1}: ${title}`), el('p', id ? about : `${about} En preparación.`));
-      const done = id && doneText(id);
-      if (done) li.append(el('p', `${done} Puedes repetirlo cuando quieras.`));
-      if (id) li.append(button(`Entrar al nivel ${i + 1}`, () => begin(id)));
-      return li;
-    }),
-  );
+  $('labs').replaceChildren(...LABS.map(({ id, title, about, experiments }, lab) => {
+    const li = el('li');
+    li.append(el('h3', `Laboratorio ${lab + 1}: ${title}`), el('p', id ? about : `${about} En construcción.`));
+    if (!id) return li;
+    const progress = progressText(lab);
+    if (progress) li.append(el('p', progress, 'progress'));
+    li.append(...experiments.map(({ name }, experiment) => {
+      const node = button('', () => begin({ lab, experiment }));
+      node.append(el('b', `Experimento ${experiment + 1}`), el('span', name));
+      if (isDone(lab, experiment)) node.append(el('i', 'Hecho'));
+      return node;
+    }));
+    return li;
+  }));
 }
 
 /** Nombre o pseudónimo que sale en el reporte. Se olvida al cerrar la app. */
 let student = '';
+/** La mesa que se está por usar y la que se usó. */
+let pending: Spot = { lab: 0, experiment: 0 };
+let chosen = pending;
+const table = () => LABS[chosen.lab].experiments[chosen.experiment];
 let mode: Mode = 'basico';
-let pending: ActivityId = 'materiales';
 
-/** Qué cambia entre básico y avanzado. */
-const MODE_TEXT: Record<Exclude<ActivityId, 'acidos'>, [string, string]> = {
-  materiales: ['Si te equivocas, recibes una pista y pruebas otra vez.', 'Sin pistas. Los errores se quedan y los ves al entregar.'],
-  mezcla: ['Tres separaciones cortas, cada una por su cuenta y con pistas.', 'La mezcla completa de sal, caliza y arena, sin pistas.'],
-  precipitados: ['Tres reacciones cortas, cada una por su cuenta y con pistas.', 'El experimento completo con PbI₂, sin pistas y con cálculos.'],
-  gases: ['Tres gases, cada uno por su cuenta y con pistas.', 'Obtener O₂ calentando KClO₃, sin pistas y con cálculos.'],
-};
-
-/** Antes de empezar se elige cómo trabajar; las actividades con reporte piden además el nombre y la dificultad. */
-function begin(id: ActivityId): void {
-  pending = id;
+/** Antes de empezar se elige cómo trabajar; los experimentos con reporte piden además el nombre. */
+function begin(spot: Spot): void {
+  pending = spot;
+  const { id, title, experiments } = LABS[spot.lab];
+  const { name, about } = experiments[spot.experiment];
   const plain = id === 'acidos';
-  $('who-title').textContent = LEVELS.find((l) => l.id === id)!.title;
-  $('who-person').hidden = $('who-mode').hidden = plain;
+  $('who-title').textContent = `Experimento ${spot.experiment + 1}: ${name}`;
+  $('who-about').textContent = `${title}. ${about}`;
+  $('who-person').hidden = plain;
   const input = $<HTMLInputElement>('student');
   input.value = student;
   input.setCustomValidity('');
-  if (!plain) [$('about-basic').textContent, $('about-advanced').textContent] = MODE_TEXT[id];
   const dialog = $<HTMLDialogElement>('who');
-  dialog.returnValue = '';
+  dialog.classList.toggle('pixel', walking);
   dialog.showModal();
   dialog.scrollTop = 0;
   // En el celular, el teclado taparía las opciones.
@@ -110,42 +96,70 @@ function begin(id: ActivityId): void {
 // ---------- Plano ----------
 
 let campus: Campus | null = null;
-/** Se llegó a la sala caminando: al salir se vuelve al pasillo. */
+/** Se está en el recorrido: al salir de un experimento se vuelve junto a su mesa. */
 let walking = false;
 
 async function openCampus(): Promise<void> {
   walking = true;
   $('home').hidden = true;
   $('campus').hidden = false;
-  await document.fonts.load('700 14px "Montserrat Variable"');
+  await Promise.all([document.fonts.load('14px "Jersey 15"'), document.fonts.load('700 14px "Montserrat Variable"')]);
   if (!walking || running) return;
-  campus ??= new Campus($<HTMLCanvasElement>('plan'), LEVELS.map((l) => !!l.id), { near: showRoom, enter: (i) => begin(LEVELS[i].id!) });
+  campus ??= new Campus($<HTMLCanvasElement>('plan'), LABS, loadLook(), { change: showPlace, use, done: isDone });
   campus.name = student;
-  campus.start(LEVELS.map(({ id, title, short }) => ({ title: short ?? title, open: !!id, done: !!id && !!doneText(id) })));
+  campus.start();
 }
 
-function closeCampus(): void {
+/** Navegación convencional: la lista de laboratorios. */
+function openList(): void {
   walking = false;
   campus?.stop();
   $('campus').hidden = true;
   $('home').hidden = false;
   renderHome();
   demo?.wake();
+  $('list-title').scrollIntoView();
 }
 
-function showRoom(index: number | null): void {
-  const room = index === null ? null : LEVELS[index];
-  $('room').replaceChildren(...(room
-    ? [el('h2', `Nivel ${index! + 1}: ${room.title}`), el('p', room.id ? `${doneText(room.id)} Cruza la puerta para entrar.`.trim() : 'Esta sala está en preparación.')]
-    : [el('h2', 'Laboratorio Illari'), el('p', 'Camina por el pasillo y cruza la puerta de una sala.')]));
+/** Qué hay cerca y qué se puede hacer con eso. */
+function describe(scene: Scene, focus: Thing | null): { title: string; body: string; action?: string } {
+  const near = focus?.action;
+  if (near?.type === 'experimento') {
+    const { name, about } = LABS[near.lab].experiments[near.experiment];
+    return { title: `Experimento ${near.experiment + 1}: ${name}`, body: `${about}${isDone(near.lab, near.experiment) ? ' Ya lo hiciste.' : ''}`, action: 'Experimentar' };
+  }
+  if (near?.type === 'vestidor') return { title: 'Vestidor', body: 'Cambia el cabello, el traje y más.', action: 'Cambiar avatar' };
+  if (near?.type === 'obra') return { title: near.name, body: 'En construcción. Pronto podrás entrar.' };
+  if (near?.type === 'ir' && near.to.startsWith('lab')) {
+    const index = Number(near.to.slice(3));
+    return { title: `Laboratorio ${index + 1}: ${LABS[index].title}`, body: `${progressText(index)} Cruza la puerta para entrar.`.trim() };
+  }
+  if (near?.type === 'ir') return { title: 'Química', body: 'Cruza la puerta para ir a los laboratorios.' };
+  return {
+    title: scene.name,
+    body: scene.id === 'espera' ? 'Camina hasta la puerta de Química.' : scene.id === 'quimica' ? 'Cada puerta es un laboratorio.' : 'Acércate a la mesa de un experimento.',
+  };
 }
 
-/** Sale de la sala a la que se entró, o que se dejó sin empezar. */
-function backToHall(): void {
-  campus?.leave(LEVELS.findIndex((l) => l.id === pending));
-  void openCampus();
+function showPlace(scene: Scene, focus: Thing | null): void {
+  const { title, body, action } = describe(scene, focus);
+  $('room').replaceChildren(el('h2', title), el('p', body));
+  $('act').hidden = !action;
+  $('act-text').textContent = action ?? '';
+  $('act').querySelector('svg')?.replaceWith(icon(focus?.action?.type === 'vestidor' ? 'avatar' : 'usar'));
 }
 
+function use({ action }: Thing): void {
+  if (action?.type === 'experimento') begin(action);
+  if (action?.type === 'vestidor') openWardrobe();
+}
+
+const openWardrobe = setupWardrobe($<HTMLDialogElement>('wardrobe'), (look) => { if (campus) campus.look = look; });
+for (const node of document.querySelectorAll<HTMLElement>('[data-icon]')) node.prepend(icon(node.dataset.icon!));
+$('act').onclick = () => campus?.use();
+$('conventional').onclick = openList;
+$('dress').onclick = () => openWardrobe();
+$('go').onclick = () => campus && openPlaces($<HTMLDialogElement>('places'), campus.world.scene.id, (to) => campus?.visit(to));
 for (const node of $('pad').querySelectorAll('button')) {
   const go = node.dataset.go as Direction;
   const lift = () => { campus?.lift(go); node.classList.remove('on'); };
@@ -154,7 +168,7 @@ for (const node of $('pad').querySelectorAll('button')) {
   node.oncontextmenu = (e) => e.preventDefault();
 }
 $('walk').onclick = () => void openCampus();
-$('leave').onclick = closeCampus;
+$('direct').onclick = () => $('list-title').scrollIntoView({ behavior: 'smooth' });
 
 const EXAMPLES: [number, string][] = [
   [0.8, 'ácido de batería'], [1.7, 'jugo gástrico'], [2.5, 'gaseosa cola'], [4.2, 'jugo de tomate'],
@@ -191,24 +205,19 @@ function setupDemo(): void {
 let activity: ActivityId = 'materiales';
 let level = new Level1();
 let sorting = new Sorting();
-/** Prácticas sobre la mesa: en básico, una serie de ejercicios cortos; en avanzado, la rutina completa. */
-const newBenches = () => ({
-  mezcla: { series: new Basics(), routine: new Mixture() },
-  precipitados: { series: new Precipitations(), routine: new Precipitation() },
-  gases: { series: new Gases(), routine: new GasRun() },
-});
+const newBenches = () => {
+  const { item } = table();
+  return {
+    mezcla: new Mixture(activity === 'mezcla' ? item as ExerciseId : null),
+    precipitados: new Precipitation(activity === 'precipitados' ? item as ReactionId : null),
+    gases: new GasRun(activity === 'gases' ? item as GasId : null),
+  };
+};
 let benches = newBenches();
-const onBench = () => (activity === 'materiales' || activity === 'acidos' ? null : benches[activity]);
 /** Lo que está ahora sobre la mesa. */
-const mixture = () => (mode === 'basico' ? benches.mezcla.series.current : benches.mezcla.routine);
-const precipitation = () => (mode === 'basico' ? benches.precipitados.series.current : benches.precipitados.routine);
-const gas = () => (mode === 'basico' ? benches.gases.series.current : benches.gases.routine);
-const experiment = () => (activity === 'precipitados' ? precipitation() : activity === 'gases' ? gas() : mixture());
-/** Práctica en curso, de las que tienen dificultad y reporte. */
-function practice() {
-  const bench = onBench();
-  return !bench ? sorting : mode === 'basico' ? bench.series : bench.routine;
-}
+const onBench = () => (activity === 'materiales' || activity === 'acidos' ? null : benches[activity]);
+/** Práctica en curso, de las que tienen reporte. */
+const practice = () => onBench() ?? sorting;
 
 function restart(): void {
   sorting = new Sorting(mode);
@@ -268,22 +277,24 @@ async function loadStage(id: ActivityId): Promise<Stage> {
   }
   if (id === 'mezcla') {
     const { MixLab } = await import('./mixlab');
-    return (stages[id] ??= new MixLab(renderer, mixture));
+    return (stages[id] ??= new MixLab(renderer, () => benches.mezcla));
   }
   if (id === 'precipitados') {
     const { PrecipLab } = await import('./preciplab');
-    return (stages[id] ??= new PrecipLab(renderer, precipitation));
+    return (stages[id] ??= new PrecipLab(renderer, () => benches.precipitados));
   }
   if (id === 'gases') {
     const { GasLab } = await import('./gaslab');
-    return (stages[id] ??= new GasLab(renderer, gas));
+    return (stages[id] ??= new GasLab(renderer, () => benches.gases));
   }
   const { Storeroom } = await import('./storeroom');
   return (stages[id] ??= new Storeroom(renderer, () => sorting));
 }
 
-async function enter(id: ActivityId, withHands: boolean): Promise<void> {
-  activity = id;
+async function enter(spot: Spot, withHands: boolean): Promise<void> {
+  chosen = spot;
+  const id = activity = LABS[spot.lab].id!;
+  mode = table().mode;
   lab = null;
   level = new Level1();
   restart();
@@ -353,7 +364,7 @@ function exit(): void {
   void wakeLock?.release();
   wakeLock = null;
   $('lab').hidden = true;
-  if (walking) return backToHall();
+  if (walking) return void openCampus();
   $('home').hidden = false;
   renderHome();
   demo?.wake();
@@ -374,8 +385,6 @@ function layout(): void {
 }
 
 function grab(x: number, y: number, roll: number | null): void {
-  // Primero se elige qué ejercicio hacer.
-  if (mode === 'basico' && onBench()?.series.choosing) return;
   const id = lab?.grab(x, y, roll);
   if (!id) return;
   const before = notice;
@@ -384,8 +393,9 @@ function grab(x: number, y: number, roll: number | null): void {
 }
 
 function whyNot(id: string): string {
-  if (onBench()) {
-    const { active } = experiment();
+  const bench = onBench();
+  if (bench) {
+    const { active } = bench;
     return active === 'estufa' ? 'Primero toma la estufa y devuélvela a su estante.' : active === 'mechero' ? 'Primero toma el mechero y devuélvelo a su estante.' : '';
   }
   if (activity !== 'acidos') return '';
@@ -396,13 +406,13 @@ function whyNot(id: string): string {
 }
 
 /** Cambia cuando el panel debe decir otra cosa. */
-const progress = (): string => (activity === 'acidos' ? `${level.phase} ${level.current?.id}`
-  : onBench() ? benchProgress()
-  : `${sorting.phase} ${sorting.round} ${[...sorting.placed]} ${sorting.totalMisses}`);
-function benchProgress(): string {
-  const { phase, active, enough, used, wrong, stored, misstored, message, refused } = experiment();
-  const { choosing, runs } = onBench()!.series;
-  return [phase, active, enough, used.length, wrong.length, [...stored], misstored.length, message, refused, choosing, runs.size].join(' ');
+function progress(): string {
+  const bench = onBench();
+  if (bench) {
+    const { phase, active, enough, used, wrong, stored, misstored, message, refused } = bench;
+    return [phase, active, enough, used.length, wrong.length, [...stored], misstored.length, message, refused].join(' ');
+  }
+  return activity === 'acidos' ? `${level.phase} ${level.current?.id}` : `${sorting.phase} ${sorting.round} ${[...sorting.placed]} ${sorting.totalMisses}`;
 }
 let shownProgress = '';
 
@@ -493,8 +503,8 @@ function talkConfirm(): Talk {
 
 /** Se guarda el avance y se prepara el PDF: el menú de compartir debe abrirse enseguida del toque. */
 function complete(): void {
-  localStorage.setItem(mode === 'avanzado' ? advancedKey(activity) : DONE_KEYS[activity], '1');
-  void makeReport().catch(console.error);
+  markDone(chosen.lab, chosen.experiment);
+  if (activity !== 'acidos') void makeReport().catch(console.error);
 }
 
 const closing = () => [
@@ -502,7 +512,7 @@ const closing = () => [
   button(canSend() ? 'Descargar' : 'Descargar PDF', (e) => void deliver(e, async (file) => (await import('./report')).download(file)),
     canSend() ? '' : 'primary wide'),
   act('Repetir', restart),
-  button('Salir de la sala', exit),
+  button('Salir del experimento', exit),
 ];
 
 function talkSorting(): Talk {
@@ -594,7 +604,7 @@ const canSend = () => navigator.canShare?.({ files: [new File([''], 'reporte.pdf
 /** Abre el menú de compartir del teléfono. */
 async function send(file: File): Promise<void> {
   try {
-    await navigator.share({ files: [file], title: `Reporte de ${student}: ${LEVELS.find((l) => l.id === activity)!.title}` });
+    await navigator.share({ files: [file], title: `Reporte de ${student}: ${LABS[chosen.lab].title}` });
   } catch (error) {
     // Cerrar el menú sin elegir una app no es un fallo.
     if (!(error instanceof DOMException && error.name === 'AbortError')) throw error;
@@ -619,10 +629,9 @@ async function deliver(event: MouseEvent, how: (file: File) => Promise<void>): P
 function talk(): Talk {
   if (activity !== 'acidos' && confirming) return talkConfirm();
   const context = { useHands, student, act, finishButton, closing, onComplete: complete };
-  const { mezcla, precipitados, gases } = benches;
-  if (activity === 'mezcla') return mode === 'basico' ? talkBasics(mezcla.series, context) : talkMixture(mezcla.routine, context);
-  if (activity === 'precipitados') return mode === 'basico' ? talkPrecipitations(precipitados.series, context) : talkPrecipitation(precipitados.routine, context);
-  if (activity === 'gases') return mode === 'basico' ? talkGases(gases.series, context) : talkGas(gases.routine, context);
+  if (activity === 'mezcla') return talkMixture(benches.mezcla, context);
+  if (activity === 'precipitados') return talkPrecipitation(benches.precipitados, context);
+  if (activity === 'gases') return talkGas(benches.gases, context);
   if (activity === 'materiales') return talkSorting();
   const { current, phase } = level;
   const count = level.tested.length;
@@ -684,7 +693,7 @@ function talk(): Talk {
       body: level.challengeWrong?.feedback ?? 'Pregunta final. Piensa en cómo cambia [H⁺] a lo largo de la escala.',
       actions: CHALLENGE.options.map((option) => act(option.text, () => {
         level.answerChallenge(option);
-        if (level.phase === 'completo') localStorage.setItem(DONE_KEYS.acidos, '1');
+        if (level.phase === 'completo') complete();
       }, 'primary')),
     };
   }
@@ -695,7 +704,7 @@ function talk(): Talk {
       surprises.length ? `Conviene repasar lo que no esperabas: ${list(surprises)}.` : 'Todas tus predicciones se cumplieron.'}`,
     actions: [
       act('Repetir', () => { level = new Level1(); }),
-      button('Salir de la sala', exit, 'primary'),
+      button('Salir del experimento', exit, 'primary'),
     ],
   };
 }
@@ -703,8 +712,7 @@ function talk(): Talk {
 /** La reacción de este momento, o que no hay ninguna. */
 function chemistry(): Chemistry & { title?: string } {
   const bench = onBench();
-  if (bench && mode === 'basico' && bench.series.choosing) return { now: false, note: 'Todavía no has elegido qué hacer.' };
-  if (bench) return experiment().chemistry;
+  if (bench) return bench.chemistry;
   if (activity === 'materiales') return { now: false, note: 'Ordenar materiales no cambia ninguna sustancia.' };
   const { current, phase } = level;
   if (!current) return { now: false, note: 'El vaso está vacío.' };
@@ -762,7 +770,7 @@ document.documentElement.style.setProperty(
 
 /** Barra con el avance de lo que se está haciendo sobre la mesa. */
 function renderGauge(): void {
-  const gauge = onBench() ? experiment().gauge : null;
+  const gauge = onBench()?.gauge ?? null;
   const bar = $('gauge');
   bar.hidden = !gauge;
   if (!gauge) return;
@@ -805,22 +813,19 @@ canvas.addEventListener('pointerup', (e) => { if (e.isPrimary) lab?.drop(); });
 canvas.addEventListener('pointercancel', (e) => { if (e.isPrimary) lab?.release(); });
 $('student').oninput = () => $<HTMLInputElement>('student').setCustomValidity('');
 $('who-cancel').onclick = () => $<HTMLDialogElement>('who').close();
-$<HTMLDialogElement>('who').onclose = () => { if (walking && $<HTMLDialogElement>('who').returnValue !== 'empezar') backToHall(); };
 $('who-form').onsubmit = (e) => {
   e.preventDefault();
   const data = new FormData(e.currentTarget as HTMLFormElement);
   const input = $<HTMLInputElement>('student');
   const name = input.value.trim().replace(/\s+/g, ' ');
-  if (pending !== 'acidos' && !/[a-z0-9à-ÿ]/i.test(name)) {
+  const plain = LABS[pending.lab].id === 'acidos';
+  if (!plain && !/[a-z0-9à-ÿ]/i.test(name)) {
     input.setCustomValidity('Escribe un nombre o pseudónimo con letras o números.');
     input.reportValidity();
     return;
   }
-  if (pending !== 'acidos') {
-    student = name;
-    mode = data.get('mode') as Mode;
-  }
-  $<HTMLDialogElement>('who').close('empezar');
+  if (!plain) student = name;
+  $<HTMLDialogElement>('who').close();
   void enter(pending, data.get('control') === 'manos');
 };
 $('exit').onclick = exit;
@@ -832,7 +837,7 @@ addEventListener('resize', () => { layout(); if (!$('campus').hidden) campus?.re
 document.addEventListener('visibilitychange', () => { if (!document.hidden) void keepAwake(); });
 
 if (import.meta.env.DEV) {
-  Object.assign(window, { illari: { level: () => level, sorting: () => sorting, mix: experiment, series: () => onBench()?.series, where: (id: string) => lab?.screenPosition(id), campus: () => campus } });
+  Object.assign(window, { illari: { level: () => level, sorting: () => sorting, mix: onBench, where: (id: string) => lab?.screenPosition(id), campus: () => campus } });
 }
 setupDemo();
 renderHome();

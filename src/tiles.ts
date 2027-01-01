@@ -1,0 +1,283 @@
+import { Painter, shade } from './pixels';
+import { EDGE, type Scene, type Thing, TILE, WALL } from './world';
+
+export const INK = '#2a2140';
+const WOOD = '#b9793f';
+const METAL = '#aab6c6';
+const GLASS = '#dff1f6';
+const LEAF = '#4f9f54';
+
+// ---------- Suelo y paredes ----------
+
+interface Theme { floor: [string, string]; wall: string; band: string; cap: string }
+const THEMES: Record<Scene['floor'], Theme> = {
+  madera: { floor: ['#d9a566', '#cf9858'], wall: '#f1dfba', band: '#3f8f94', cap: '#2f4f86' },
+  losa: { floor: ['#c9dbe2', '#bcd0d9'], wall: '#9fd0d8', band: '#2f6fa8', cap: '#2f4f86' },
+  laboratorio: { floor: ['#e8eef2', '#d3e2e8'], wall: '#cfe6dc', band: '#4b9a86', cap: '#2f4f86' },
+};
+
+/** Lo que no cambia de una escena: suelo, paredes y la sombra de las paredes. */
+export function drawGround({ w, h, floor, walls, things }: Scene): HTMLCanvasElement {
+  const p = new Painter(w, h);
+  const { floor: [a, b], wall, band, cap } = THEMES[floor];
+  for (let y = 0; y < h; y += TILE) {
+    for (let x = 0; x < w; x += TILE) {
+      const odd = (x / TILE + y / TILE) % 2;
+      if (floor === 'madera') {
+        p.rect(x, y, TILE, TILE, a);
+        for (const line of [0, 8]) {
+          p.rect(x, y + line, TILE, 1, shade(a, 0.14));
+          p.rect(x + ((y + line) * 5 + x / 2) % TILE, y + line, 1, 8, shade(a, 0.14));
+          p.rect(x + ((y + line) * 3 + 4) % 11, y + line + 4, 4, 1, b);
+        }
+      } else {
+        p.rect(x, y, TILE, TILE, odd ? a : b);
+        p.rect(x, y, TILE, 1, shade(odd ? a : b, -0.35)).rect(x, y, 1, TILE, shade(odd ? a : b, -0.35));
+        p.rect(x + TILE - 3, y + TILE - 3, 1, 1, shade(b, 0.12));
+      }
+    }
+  }
+  // Sombra que la pared deja en el suelo.
+  for (const r of walls) p.rect(r.x, r.y + r.h, r.w, 4, shade(b, 0.3)).rect(r.x, r.y + r.h + 4, r.w, 1, shade(b, 0.16));
+  for (const r of walls) {
+    p.rect(r.x, r.y, r.w, r.h, wall);
+    for (let x = r.x + TILE * 2; x < r.x + r.w; x += TILE * 2) p.rect(x, r.y + EDGE, 1, r.h - EDGE, shade(wall, 0.1));
+    p.rect(r.x, r.y + 33, r.w, r.h - 33, shade(wall, 0.1)).rect(r.x, r.y + 32, r.w, 2, band);
+    p.rect(r.x, r.y + r.h - 4, r.w, 4, band).rect(r.x, r.y + r.h - 1, r.w, 1, INK);
+    p.rect(r.x, r.y, r.w, EDGE, cap).rect(r.x, r.y, r.w, 1, shade(cap, -0.3)).rect(r.x, r.y + EDGE - 1, r.w, 1, INK);
+    if (r.x > 0) p.rect(r.x, r.y, 1, r.h, INK);
+    if (r.x + r.w < w) p.rect(r.x + r.w - 1, r.y, 1, r.h, INK);
+  }
+  // Bordes.
+  p.rect(0, 0, EDGE, h, cap).rect(EDGE - 1, 0, 1, h, INK).rect(w - EDGE, 0, EDGE, h, cap).rect(w - EDGE, 0, 1, h, INK);
+  p.rect(0, h - EDGE, w, EDGE, cap).rect(EDGE - 1, h - EDGE, w - 2 * EDGE + 2, 1, INK);
+  for (const thing of things) {
+    if (thing.kind === 'salida') {
+      p.rect(thing.x, h - EDGE, thing.w, EDGE, shade(b, 0.2)).rect(thing.x - 1, h - EDGE, 1, EDGE, INK).rect(thing.x + thing.w, h - EDGE, 1, EDGE, INK);
+      // Felpudo con una flecha hacia afuera.
+      p.block(thing.x + 2, h - 16, thing.w - 4, 11, '#d9503f');
+      for (let i = 0; i < 4; i++) p.rect(thing.x + 12 + i, h - 13 + i, 8 - 2 * i, 1, '#fff3d6');
+    }
+    if (thing.kind === 'alfombra') {
+      const { x, y, w: rw, h: rh } = thing;
+      p.rect(x, y, rw, rh, '#2f6fa8').rect(x + 2, y + 2, rw - 4, rh - 4, '#f1dfba').rect(x + 4, y + 4, rw - 8, rh - 8, '#4b93c4');
+      for (let i = 0; i < 3; i++) for (let j = 0; j < 5; j++) p.rect(x + 13 + i * 18, y + 12 + j * 18, 3, 3, '#8cc3de');
+    }
+    // Sombra de los muebles: cae abajo a la derecha.
+    if (thing.solid && thing.kind !== 'valla') p.rect(thing.x + 2, thing.y + thing.h - 2, thing.w + 1, 4, shade(b, 0.3));
+  }
+  return p.canvas;
+}
+
+// ---------- Instrumentos pequeños ----------
+
+function beaker(p: Painter, x: number, y: number, color: string): void {
+  p.rect(x, y - 9, 8, 9, GLASS).rect(x + 1, y - 6, 6, 5, color).rect(x + 1, y - 6, 6, 1, shade(color, -0.35)).rect(x + 1, y - 9, 1, 8, '#fff');
+}
+function flask(p: Painter, x: number, y: number, color: string): void {
+  p.rect(x + 3, y - 11, 3, 4, GLASS).rect(x + 2, y - 12, 5, 1, '#fff').rect(x + 2, y - 7, 5, 2, GLASS).rect(x + 1, y - 5, 7, 2, color).rect(x, y - 3, 9, 3, color)
+    .rect(x + 1, y - 5, 7, 1, shade(color, -0.35)).rect(x + 1, y - 3, 1, 2, '#fff');
+}
+function tubes(p: Painter, x: number, y: number, colors: string[]): void {
+  colors.forEach((c, i) => p.rect(x + 1 + i * 4, y - 11, 3, 10, GLASS).rect(x + 1 + i * 4, y - 7, 3, 6, c));
+  p.rect(x, y - 5, colors.length * 4 + 1, 2, WOOD).rect(x, y - 1, colors.length * 4 + 1, 1, shade(WOOD, 0.3));
+}
+function burner(p: Painter, x: number, y: number): void {
+  p.rect(x + 1, y - 2, 6, 2, '#4a5568').rect(x + 3, y - 8, 2, 6, METAL).rect(x + 2, y - 12, 4, 4, '#3f8fe0').rect(x + 3, y - 14, 2, 4, '#9fd4ff');
+}
+function funnel(p: Painter, x: number, y: number, color: string): void {
+  p.rect(x, y - 16, 1, 16, '#4a5568').rect(x, y - 12, 4, 1, '#4a5568').rect(x - 1, y - 1, 5, 1, '#4a5568');
+  p.rect(x + 3, y - 14, 9, 2, '#f7f3e6').rect(x + 4, y - 12, 7, 2, color).rect(x + 6, y - 10, 3, 2, GLASS).rect(x + 7, y - 8, 1, 2, GLASS);
+  p.rect(x + 4, y - 6, 7, 6, GLASS).rect(x + 5, y - 4, 5, 3, '#9cc9e0');
+}
+function dish(p: Painter, x: number, y: number, color: string): void {
+  p.rect(x, y - 2, 11, 2, '#e9f2f6').rect(x + 2, y - 4, 7, 2, color).rect(x + 4, y - 5, 3, 1, shade(color, -0.3));
+}
+function gasKit(p: Painter, x: number, y: number, color: string): void {
+  p.rect(x + 2, y - 11, 4, 11, GLASS).rect(x + 2, y - 5, 4, 5, color).rect(x + 1, y - 13, 6, 2, '#c8662b');
+  p.rect(x + 7, y - 13, 9, 1, '#c8662b').rect(x + 15, y - 13, 1, 8, '#c8662b').rect(x + 12, y - 8, 10, 8, GLASS).rect(x + 13, y - 6, 8, 5, '#8cc3e6');
+}
+
+/** Lo que hay sobre la mesa de cada experimento, por laboratorio. */
+const ON_TABLE: Record<string, (p: Painter, x: number, y: number) => void> = {
+  '00': (p, x, y) => { flask(p, x + 3, y, '#cfe4ee'); beaker(p, x + 17, y, '#cfe4ee'); tubes(p, x + 30, y, ['#cfe4ee', '#cfe4ee']); flask(p, x + 45, y, '#cfe4ee'); },
+  '01': (p, x, y) => { beaker(p, x + 4, y, '#cfe4ee'); funnel(p, x + 18, y, '#f7f3e6'); flask(p, x + 34, y, '#cfe4ee'); beaker(p, x + 48, y, '#cfe4ee'); },
+  '10': (p, x, y) => { beaker(p, x + 4, y, '#d8b777'); funnel(p, x + 20, y, '#d8b777'); dish(p, x + 42, y, '#fff'); },
+  '11': (p, x, y) => { beaker(p, x + 6, y, '#8cc3e6'); burner(p, x + 25, y); dish(p, x + 23, y - 13, '#fff'); beaker(p, x + 45, y, '#8cc3e6'); },
+  '12': (p, x, y) => { dish(p, x + 4, y, '#e9e2d0'); funnel(p, x + 21, y, '#d8b777'); flask(p, x + 44, y, '#c9e8b0'); },
+  '13': (p, x, y) => { dish(p, x + 2, y, '#d8c9a4'); funnel(p, x + 17, y, '#d8b777'); burner(p, x + 34, y); flask(p, x + 46, y, '#8cc3e6'); },
+  '20': (p, x, y) => { flask(p, x + 5, y, '#e6f0f4'); beaker(p, x + 24, y, '#f2c21a'); funnel(p, x + 42, y, '#f2c21a'); },
+  '21': (p, x, y) => { flask(p, x + 5, y, '#4a9edb'); beaker(p, x + 24, y, '#3f8fe0'); funnel(p, x + 42, y, '#4a9edb'); },
+  '22': (p, x, y) => { flask(p, x + 5, y, '#e6f0f4'); beaker(p, x + 24, y, '#f7f7f2'); funnel(p, x + 42, y, '#f7f7f2'); },
+  '23': (p, x, y) => { funnel(p, x + 4, y, '#f2c21a'); tubes(p, x + 22, y, ['#f2c21a', '#dbe9ee', '#dbe9ee']); dish(p, x + 42, y, '#f2c21a'); },
+  '30': (p, x, y) => { gasKit(p, x + 5, y, '#4a4f58'); flask(p, x + 42, y, '#dbe9ee'); },
+  '31': (p, x, y) => { gasKit(p, x + 5, y, '#f3efe2'); flask(p, x + 42, y, '#ecd9a8'); },
+  '32': (p, x, y) => { gasKit(p, x + 5, y, '#9aa4b2'); flask(p, x + 42, y, '#dbe9ee'); },
+  '33': (p, x, y) => { burner(p, x + 4, y); gasKit(p, x + 14, y, '#f0e6e6'); p.block(x + 42, y - 6, 16, 6, '#8d98aa').rect(x + 45, y - 4, 10, 2, '#a8e6b0').rect(x + 44, y - 8, 12, 2, METAL); },
+  '40': (p, x, y) => ['#d9503f', '#eda033', '#f0d24a', '#57ad57', '#3f7fd0', '#8457b8'].forEach((c, i) => beaker(p, x + 2 + i * 10, y, c)),
+};
+/** De dónde salen burbujas en cada mesa: posición y color. */
+export const BUBBLES: Record<string, [number, string]> = {
+  '11': [28, '#f4fbff'], '20': [28, '#fff0a0'], '21': [28, '#bfe0ff'], '22': [28, '#ffffff'], '30': [22, '#f4fbff'], '31': [22, '#f4fbff'], '32': [22, '#f4fbff'],
+  '33': [31, '#f4fbff'], '40': [36, '#c9f0c9'],
+};
+export const tableKey = (variant: number) => String(variant).padStart(2, '0');
+
+// ---------- Muebles ----------
+
+/** Símbolo de obra: triángulo amarillo con una pala. */
+function works(p: Painter, x: number, y: number): void {
+  for (let i = 0; i < 13; i++) p.rect(x + 12 - i, y + i, 2 * i + 1, 1, INK);
+  for (let i = 0; i < 10; i++) p.rect(x + 12 - i, y + 2 + i, 2 * i + 1, 1, '#f6c62f');
+  p.rect(x + 11, y + 5, 2, 3, INK).rect(x + 10, y + 8, 2, 3, INK).rect(x + 13, y + 7, 2, 1, INK).rect(x + 15, y + 8, 2, 3, INK).rect(x + 7, y + 10, 3, 1, INK);
+}
+
+function plant(p: Painter): void {
+  p.block(4, 20, 8, 9, '#c8662b').rect(3, 19, 10, 2, '#dd7f3f');
+  for (const [x, y, w, h] of [[6, 4, 4, 15], [2, 8, 4, 6], [10, 7, 4, 7], [1, 13, 4, 3], [11, 13, 4, 3], [4, 12, 8, 6]] as const) p.rect(x, y, w, h, LEAF);
+  for (const [x, y, w, h] of [[7, 5, 1, 12], [3, 9, 1, 4], [11, 8, 1, 5], [5, 13, 2, 1]] as const) p.rect(x, y, w, h, shade(LEAF, -0.3));
+  for (const [x, y, w, h] of [[9, 6, 1, 12], [5, 16, 6, 2], [13, 9, 1, 4]] as const) p.rect(x, y, w, h, shade(LEAF, 0.3));
+}
+
+/** Abierta del todo con 3. */
+function doorway(p: Painter, closed: boolean, open: number): void {
+  p.rect(0, 0, 32, 31, INK).rect(1, 1, 30, 30, '#e9eef4').rect(3, 3, 26, 28, '#1d2b52');
+  for (let i = 0; i < 4; i++) p.rect(3, 27 + i, 26, 1, shade('#1d2b52', -0.08 * (i + 1)));
+  const gap = open * 4;
+  const color = closed ? '#8d98aa' : '#e39a3c';
+  for (const side of [0, 1]) {
+    const w = 13 - gap;
+    if (w <= 0) continue;
+    const x = side ? 29 - w : 3;
+    p.block(x, 3, w, 28, color);
+    if (w > 6) p.rect(x + (w - 6) / 2, 7, 6, 8, closed ? '#66728a' : '#bfe4ee').rect(x + (w - 6) / 2, 7, 6, 1, INK);
+    p.rect(side ? x + 1 : x + w - 2, 18, 1, 4, INK);
+  }
+  if (closed) works(p, 4, 9);
+}
+
+/** Dibuja un mueble en un lienzo de `w` × `h`; su base es el borde de abajo. */
+function drawThing(thing: Thing, open: number): Painter | null {
+  const { kind, w, variant = 0 } = thing;
+  const make = (h: number) => new Painter(w, h);
+  switch (kind) {
+    case 'puerta': { const p = make(31); doorway(p, thing.action?.type !== 'ir', open); return p; }
+    case 'ventana': {
+      const p = make(22);
+      p.rect(0, 0, w, 22, INK).rect(1, 1, w - 2, 20, '#f4f6fa').rect(3, 3, w - 6, 15, '#7cc4ec').rect(3, 11, w - 6, 7, '#a9dcf4');
+      p.rect(5, 6, 7, 2, '#fff').rect(7, 5, 4, 1, '#fff').rect(w - 10, 9, 5, 2, '#fff').rect(Math.floor(w / 2) - 1, 3, 2, 15, '#f4f6fa').rect(1, 18, w - 2, 2, '#cdd6e2');
+      return p;
+    }
+    case 'pizarra': {
+      const p = make(36);
+      return p.rect(0, 0, w, 32, INK).rect(1, 1, w - 2, 30, METAL).rect(3, 3, w - 6, 26, '#f9fbfd').rect(3, 3, w - 6, 1, '#d5dfe8').rect(4, 31, w - 8, 2, '#8d98aa').rect(10, 30, 6, 1, '#d9503f').rect(18, 30, 6, 1, '#3f7fd0');
+    }
+    case 'extintor': return make(17).rect(3, 3, 5, 13, INK).rect(3, 4, 4, 11, '#d9503f').rect(3, 4, 1, 11, '#f08a7a').rect(4, 1, 2, 3, INK).rect(1, 2, 4, 1, INK).rect(3, 8, 4, 3, '#fff');
+    case 'valla': {
+      const p = make(20);
+      p.rect(3, 4, 3, 16, '#66728a').rect(w - 6, 4, 3, 16, '#66728a');
+      for (const y of [4, 11]) {
+        p.rect(0, y, w, 6, INK).rect(1, y + 1, w - 2, 4, '#f6c62f');
+        for (let x = 3; x < w - 4; x += 8) for (let i = 0; i < 4; i++) p.rect(x + 3 - i, y + 1 + i, 4, 1, INK);
+      }
+      return p;
+    }
+    case 'planta': { const p = make(30); plant(p); return p.outline(INK); }
+    case 'sofa': {
+      const p = make(28);
+      const c = '#d9665a';
+      p.block(1, 3, w - 2, 17, c).rect(w / 2, 4, 1, 12, shade(c, 0.25)).block(5, 15, w - 10, 9, shade(c, -0.12)).rect(w / 2, 15, 1, 8, shade(c, 0.25));
+      p.block(1, 11, 7, 14, c).block(w - 8, 11, 7, 14, c).rect(3, 25, 3, 2, INK).rect(w - 6, 25, 3, 2, INK);
+      return p.outline(INK);
+    }
+    case 'sillon': {
+      const p = make(24);
+      const c = '#3f8f94';
+      const back = variant ? w - 7 : 1;
+      p.block(1, 11, w - 2, 9, shade(c, -0.12)).block(back, 2, 6, 19, c).block(2, 17, w - 4, 5, c).rect(3, 22, 2, 1, INK).rect(w - 5, 22, 2, 1, INK);
+      return p.outline(INK);
+    }
+    case 'mesita': {
+      const p = make(20);
+      p.block(1, 4, w - 2, 10, WOOD).rect(3, 14, 3, 5, shade(WOOD, 0.3)).rect(w - 6, 14, 3, 5, shade(WOOD, 0.3)).rect(6, 6, 8, 5, '#f4f6fa').rect(7, 7, 6, 1, '#3f7fd0').rect(20, 6, 5, 4, '#fff').rect(21, 7, 3, 1, '#80502f');
+      return p.outline(INK);
+    }
+    case 'recepcion': {
+      const p = make(34);
+      p.block(1, 12, w - 2, 7, '#e9d3a6').block(1, 19, w - 2, 14, '#3f8f94').rect(4, 21, w - 8, 10, '#f9fbfd').rect(4, 21, w - 8, 1, INK).rect(4, 30, w - 8, 1, INK);
+      p.rect(7, 2, 14, 10, INK).rect(8, 3, 12, 8, '#8fe0e8').rect(10, 5, 6, 1, '#fff').rect(12, 12, 4, 2, INK).rect(w - 16, 9, 8, 5, '#f4f6fa').rect(w - 15, 10, 6, 1, '#d9503f');
+      return p.outline(INK);
+    }
+    case 'bidon': {
+      const p = make(30);
+      p.rect(3, 2, 8, 9, '#7cc4ec').rect(4, 3, 2, 7, '#dff3fb').block(2, 11, 10, 18, '#f4f6fa').rect(4, 14, 2, 2, '#3f7fd0').rect(8, 14, 2, 2, '#d9503f').rect(4, 18, 6, 4, '#aab6c6');
+      return p.outline(INK);
+    }
+    case 'ropero': {
+      const p = make(46);
+      p.block(1, 2, w - 2, 42, WOOD).rect(3, 5, 13, 35, INK).rect(4, 6, 11, 33, '#a9dcf4');
+      for (let i = 0; i < 7; i++) p.rect(5 + i, 20 - i * 2, 2, 2, '#eafaff').rect(7 + i, 32 - i * 2, 1, 2, '#eafaff');
+      p.rect(18, 5, 14, 35, shade(WOOD, 0.45)).rect(18, 8, 14, 1, METAL).rect(19, 9, 3, 15, '#f4f6fa').rect(23, 9, 3, 13, '#3f7fd0').rect(27, 9, 4, 17, '#d9503f').rect(20, 34, 5, 4, '#eda033').rect(26, 35, 5, 3, '#66728a');
+      return p.outline(INK);
+    }
+    case 'estante': {
+      const p = make(40);
+      p.block(1, 1, w - 2, 38, WOOD);
+      const books = ['#3f7fd0', '#d9503f', '#eda033', '#2f9e7a', '#8457b8', '#f4f6fa', '#dd6fa0'];
+      for (let s = 0; s < 3; s++) {
+        p.rect(3, 3 + s * 12, w - 6, 10, shade(WOOD, 0.5));
+        for (let i = 0; i < 8; i++) { const tall = 7 + ((i * 5 + s * 3) % 3); if ((i + s * 2) % 7 !== 5) p.rect(4 + i * 3, 13 + s * 12 - tall, 2, tall, books[(i + s * 3) % 7]); }
+      }
+      return p.outline(INK);
+    }
+    case 'banca': {
+      const p = make(16);
+      p.block(1, 3, w - 2, 6, WOOD).rect(1, 9, w - 2, 2, shade(WOOD, 0.35)).rect(4, 11, 3, 4, '#4a5568').rect(w - 7, 11, 3, 4, '#4a5568');
+      return p.outline(INK);
+    }
+    case 'tacho': return make(16).block(2, 4, 9, 11, '#2f9e7a').rect(1, 2, 11, 2, '#57bd9a').rect(5, 7, 3, 4, '#e9f7f0').outline(INK);
+    case 'campana': {
+      const p = make(46);
+      p.block(1, 1, w - 2, 28, '#e3e9f0').rect(4, 7, w - 8, 20, INK).rect(5, 8, w - 10, 18, '#33506e').rect(7, 10, 2, 12, '#5f83a8').rect(4, 3, 8, 2, '#57ad57').rect(w - 9, 3, 4, 2, '#d9503f');
+      flask(p, 12, 26, '#57ad57'); beaker(p, 25, 26, '#eda033');
+      p.block(1, 29, w - 2, 15, '#7c90ac').rect(w / 2, 31, 1, 11, shade('#7c90ac', 0.3)).rect(w / 2 - 4, 35, 2, 3, INK).rect(w / 2 + 3, 35, 2, 3, INK);
+      return p.outline(INK);
+    }
+    case 'lavadero': {
+      const p = make(34);
+      p.block(1, 11, w - 2, 7, '#e3e9f0').rect(6, 12, 20, 5, '#8d98aa').rect(8, 13, 16, 3, '#66728a').rect(14, 4, 2, 8, METAL).rect(14, 4, 6, 2, METAL).rect(19, 6, 1, 3, METAL);
+      p.block(1, 18, w - 2, 14, '#7c90ac').rect(w / 2, 20, 1, 10, shade('#7c90ac', 0.3));
+      beaker(p, 30, 13, '#dbe9ee');
+      return p.outline(INK);
+    }
+    case 'mesa': {
+      const p = make(44);
+      p.block(1, 21, w - 2, 9, '#eef2f6').rect(2, 29, w - 4, 1, '#b7c3d0').block(3, 30, w - 6, 12, '#4b78a8').rect(w / 2, 31, 1, 10, shade('#4b78a8', 0.3)).rect(w / 2 - 8, 34, 5, 1, '#dbe6f0').rect(w / 2 + 4, 34, 5, 1, '#dbe6f0');
+      ON_TABLE[tableKey(variant)]?.(p, 1, 27);
+      return p.outline(INK);
+    }
+    default: return null;
+  }
+}
+
+const made = new Map<string, HTMLCanvasElement | null>();
+
+/** Dibujo de un mueble; con `lit`, bordeado de luz. `open`: cuánto está abierta una puerta, de 0 a 3. */
+export function thingSprite(thing: Thing, lit: boolean, open = 0): HTMLCanvasElement | null {
+  const key = [thing.kind, thing.w, thing.variant, thing.action?.type, lit, open].join();
+  let canvas = made.get(key);
+  if (canvas === undefined) {
+    const plain = drawThing(thing, open);
+    if (plain && lit) {
+      const framed = new Painter(plain.w + 4, plain.h + 4);
+      framed.ctx.drawImage(plain.canvas, 2, 2);
+      canvas = framed.outline('#fff3b0').outline('#f6c62f').canvas;
+    } else canvas = plain?.canvas ?? null;
+    made.set(key, canvas);
+  }
+  return canvas;
+}
+
+/** Altura a la que cuelga lo que va en la pared, desde la base de esta. */
+export const HANG: Partial<Record<Thing['kind'], number>> = { puerta: 0, ventana: 18, pizarra: 6, extintor: 8 };
+export const isHung = (thing: Thing) => thing.h === WALL && HANG[thing.kind] !== undefined;

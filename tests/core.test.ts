@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { classify, formatScientific, hydrogenConcentration, indicatorColorName, pHFromHydrogen, universalIndicator, type Category } from '../src/chemistry';
 import { GestureReader, videoToScreen, wrapAngle, type Point } from '../src/gestures';
 import { CHALLENGE, DROPS, hintText, Level1, MAX_HINTS, SUBSTANCES, TARGET_ML } from '../src/level1';
-import { Building, type Direction } from '../src/building';
-import { Basics, Gases, Precipitations } from '../src/basics';
+import { LABS } from '../src/course';
+import { type Direction, type Spot, World } from '../src/world';
 import { COOL_S, GASES, GasRun, type GasToolId } from '../src/gas';
 import { DROPS as TUBE_DROPS, type InstrumentId, Precipitation, REACTIONS } from '../src/precipitation';
 import { EXERCISES, HEAT_S, Mixture, percent, type ToolId } from '../src/mixture';
@@ -296,24 +296,16 @@ describe('separación de una mezcla', () => {
     run(mix, ['piceta']);
     expect(mix.reveal).toBeNull();
   });
-  it('en básico se eligen las tres separaciones en cualquier orden', async () => {
-    const basics = new Basics();
-    basics.next();
-    expect([basics.choosing, basics.left.length]).toEqual([true, 3]);
-    for (const id of ['caliza-arena', 'arena-sal', 'agua-salada'] as const) {
-      basics.choose(id);
-      basics.next();
-      expect(basics.choosing).toBe(false);
-      answerAll(doExercise(basics.current));
-      basics.next();
+  it('crea el reporte de cada separación corta, completa y a medias', async () => {
+    for (const { id } of EXERCISES) {
+      const mix = doExercise(new Mixture(id));
+      answerAll(mix);
+      const half = new Mixture(id);
+      half.begin('mechero');
+      half.finish();
+      expect([mix.complete, half.complete, half.phase]).toEqual([true, false, 'completo']);
+      for (const m of [mix, half]) expect((await buildReport(m, 'Ana')).length).toBeGreaterThan(1000);
     }
-    expect([basics.complete, basics.phase, basics.left]).toEqual([true, 'completo', []]);
-    const half = new Basics();
-    half.choose('arena-sal');
-    half.current.begin('acido');
-    half.finish();
-    expect([half.complete, half.phase, half.current.phase]).toEqual([false, 'completo', 'completo']);
-    for (const b of [basics, half, new Basics()]) expect((await buildReport(b, 'Ana')).length).toBeGreaterThan(1000);
   });
   it('en avanzado cada error cambia las masas como en el laboratorio', () => {
     const at = (tools: ToolId[]) => run(new Mixture(null, () => 0.5), tools);
@@ -536,17 +528,14 @@ describe('precipitación', () => {
     expect([p.drops.get('yoduro'), p.begin('yoduro'), p.ready]).toEqual([TUBE_DROPS, false, false]);
   });
   it('crea los reportes, completos y a medias', async () => {
-    const series = new Precipitations();
-    for (const { id, reagents } of REACTIONS) {
-      series.choose(id);
-      answer(store(run(series.current, [...reagents, 'vaso'])));
-      series.next();
-    }
-    expect([series.complete, series.phase]).toEqual([true, 'completo']);
+    const short = REACTIONS.map(({ id, reagents }) => answer(store(run(new Precipitation(id), [...reagents, 'vaso']))));
+    expect(short.map((p) => p.complete)).toEqual([true, true, true]);
+    const left = new Precipitation('azul');
+    left.finish();
     const bad = answer(store(run(new Precipitation(), ['plomo', 'yoduro', 'vaso', 'estufa', 'plomo', 'yoduro'])), false);
     const half = run(new Precipitation(), ['plomo']);
     half.finish();
-    for (const p of [series, new Precipitations(), bad, half]) expect((await buildReport(p, 'Ana')).length).toBeGreaterThan(1000);
+    for (const p of [...short, left, bad, half]) expect((await buildReport(p, 'Ana')).length).toBeGreaterThan(1000);
   });
 });
 
@@ -644,44 +633,75 @@ describe('gases', () => {
     expect(g.begin('mechero')).toBe(true);
   });
   it('crea los reportes, completos y a medias', async () => {
-    const series = new Gases();
-    for (const { id, substances } of GASES) {
-      series.choose(id);
-      close(run(series.current, [...substances, 'tapon', 'astilla']));
-      series.next();
-    }
-    expect(series.phase).toBe('completo');
+    const short = GASES.map(({ id, substances }) => close(run(new GasRun(id), [...substances, 'tapon', 'astilla'])));
+    expect(short.map((g) => g.complete)).toEqual([true, true, true]);
+    const left = new GasRun('oxigeno');
+    left.finish();
     const bad = close(run(heat(run(new GasRun(), ['clorato', 'balanza', 'tapon']), 4, false), ['balanza']), false);
     const half = run(new GasRun(), ['clorato']);
     half.finish();
-    for (const p of [series, new Gases(), bad, half]) expect((await buildReport(p, 'Ana')).length).toBeGreaterThan(1000);
+    for (const p of [...short, left, bad, half]) expect((await buildReport(p, 'Ana')).length).toBeGreaterThan(1000);
   });
 });
 
-describe('plano del edificio', () => {
-  const building = new Building([true, true, true, true, true, false, false, false]);
-  const go = (from: { x: number; y: number }, direction: Direction, seconds = 20, until = (_: { x: number; y: number }) => false) => {
-    let at = from;
-    for (let t = 0; t < seconds && !until(at); t += 0.016) at = building.walk(at, direction, 0.016);
-    return at;
-  };
-  it('se puede caminar hasta cada sala abierta y no entrar en las cerradas', () => {
-    for (const room of building.rooms) {
-      // Sin apuntar justo al centro de la puerta.
-      for (const off of [-20, 0, 20]) {
-        const front = go(building.start, 'arriba', 20, (at) => at.y <= room.door.y + off);
-        expect(front.y).toBeLessThanOrEqual(room.door.y + off);
-        const beside = go(front, room.side, 3, (at) => !!building.inside(at));
-        expect(building.inside(beside)?.index).toBe(room.open ? room.index : undefined);
+describe('recorrido', () => {
+  const DIRECTIONS: Direction[] = ['arriba', 'abajo', 'izquierda', 'derecha'];
+  /** Todo lo que se puede alcanzar caminando desde donde se aparece. */
+  const explore = (world: World, from: Spot) => {
+    const key = ({ x, y }: Spot) => `${Math.round(x / 4)},${Math.round(y / 4)}`;
+    const seen = new Set<string>();
+    const found = new Set<string>();
+    const exits = new Set<string>();
+    const queue = [from];
+    while (queue.length) {
+      const at = queue.pop()!;
+      if (seen.has(key(at))) continue;
+      seen.add(key(at));
+      world.at = at;
+      if (world.focus) found.add(JSON.stringify(world.focus.action));
+      if (world.crossing) { exits.add(world.crossing); continue; }
+      const { w, h } = world.scene;
+      expect([at.x > 0, at.y > 0, at.x < w, at.y < h]).toEqual([true, true, true, true]);
+      for (const direction of DIRECTIONS) {
+        world.at = at;
+        for (let i = 0; i < 3; i++) world.walk(direction, 0.016);
+        queue.push(world.at);
       }
-      expect(building.near(building.outside(room))).toBe(room);
-      expect(building.inside(building.outside(room))).toBeNull();
+    }
+    return { found, exits };
+  };
+
+  it('desde cada entrada se llega a todas las puertas, mesas y salidas', () => {
+    const world = new World(LABS);
+    expect(world.scene.id).toBe('espera');
+    for (const scene of [...world.scenes.values()]) {
+      for (const from of Object.values(scene.arrive) as Spot[]) {
+        world.scene = scene;
+        world.at = from;
+        expect([scene.id, world.crossing]).toEqual([scene.id, null]);
+        const { found, exits } = explore(world, from);
+        const actions = scene.things.flatMap((t) => (t.action ? [t] : []));
+        for (const { action, kind } of actions) if (kind !== 'salida') expect(found).toContain(JSON.stringify(action));
+        expect([...exits].sort()).toEqual(actions.flatMap(({ action }) => (action!.type === 'ir' ? [action!.to] : [])).sort());
+      }
     }
   });
-  it('las paredes detienen', () => {
-    for (const direction of ['arriba', 'abajo', 'izquierda', 'derecha'] as const) {
-      const at = go(building.start, direction);
-      expect([at.x > 8, at.y > 8, at.x < building.width - 8, at.y < building.height - 8]).toEqual([true, true, true, true]);
+  it('se aparece libre, y al salir se vuelve a la puerta por la que se entró', () => {
+    const world = new World(LABS);
+    for (const to of ['quimica', 'lab0', 'quimica', 'lab4', 'quimica', 'espera'] as const) {
+      const from = world.scene.id;
+      world.go(to);
+      const start = world.at;
+      expect(DIRECTIONS.filter((d) => { world.at = start; return world.walk(d, 0.016); }).length).toBeGreaterThan(1);
+      world.at = start;
+      if (from.startsWith('lab')) expect(world.focus?.action).toEqual({ type: 'ir', to: from });
     }
+  });
+  it('cada laboratorio abierto tiene una mesa por experimento', () => {
+    const { scenes } = new World(LABS);
+    LABS.forEach(({ id, experiments }, lab) => {
+      const tables = scenes.get(`lab${lab}`)?.things.filter((t) => t.kind === 'mesa') ?? [];
+      expect(tables.map((t) => t.label![0])).toEqual(id ? experiments.map((_, i) => `Experimento ${i + 1}`) : []);
+    });
   });
 });
