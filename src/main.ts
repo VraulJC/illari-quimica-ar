@@ -6,8 +6,10 @@ import {
 } from './chemistry';
 import type { Demo } from './demo';
 import type { HandTracker } from './hands';
-import type { Lab } from './lab';
+import type { WebGLRenderer } from 'three';
+import type { Stage } from './stage';
 import { CHALLENGE, hintText, Level1, MAX_HINTS, SUBSTANCES } from './level1';
+import { MATERIALS, QUESTION, ROUNDS, Sorting } from './materials';
 
 registerSW({ immediate: true });
 
@@ -27,9 +29,11 @@ const button = (text: string, onClick: () => void, className = '') => {
 
 // ---------- Inicio ----------
 
-const DONE_KEY = 'illari.nivel1';
-const LEVELS = [
-  { title: 'Ácidos y bases', about: 'Predice si seis sustancias son ácidas, neutras o básicas y compruébalo con un indicador.' },
+type ActivityId = 'materiales' | 'acidos';
+const DONE_KEYS: Record<ActivityId, string> = { materiales: 'illari.materiales', acidos: 'illari.nivel1' };
+const LEVELS: { title: string; about: string; id?: ActivityId }[] = [
+  { id: 'materiales', title: 'Materiales de laboratorio', about: 'Ordena un estante: lleva cada material a su nombre y descubre para qué sirve.' },
+  { id: 'acidos', title: 'Ácidos y bases', about: 'Predice si seis sustancias son ácidas, neutras o básicas y compruébalo con un indicador.' },
   { title: 'Concentraciones', about: 'Prepara soluciones y calcula su molaridad al diluirlas.' },
   { title: 'Estequiometría', about: 'Encuentra el reactivo limitante y realiza una titulación.' },
   { title: 'Equilibrio ácido-base', about: 'Trabaja con Ka, pKa y soluciones amortiguadoras.' },
@@ -37,17 +41,15 @@ const LEVELS = [
 
 function renderHome(): void {
   $('levels').replaceChildren(
-    ...LEVELS.map(({ title, about }, i) => {
+    ...LEVELS.map(({ id, title, about }, i) => {
       const li = el('li');
-      const ready = i === 0;
-      const done = ready && localStorage.getItem(DONE_KEY) !== null;
-      li.append(el('h2', `Nivel ${i + 1}: ${title}`), el('p', ready ? about : `${about} En preparación.`));
-      if (done) li.append(el('p', 'Completado. Puedes repetirlo cuando quieras.'));
-      if (ready) {
+      li.append(el('h2', `Nivel ${i + 1}: ${title}`), el('p', id ? about : `${about} En preparación.`));
+      if (id && localStorage.getItem(DONE_KEYS[id]) !== null) li.append(el('p', 'Completado. Puedes repetirlo cuando quieras.'));
+      if (id) {
         const start = el('div', '', 'start');
         start.append(
-          button('Usar cámara y manos', () => void enter(true), 'primary'),
-          button('Usar solo la pantalla', () => void enter(false)),
+          button('Usar cámara y manos', () => void enter(id, true), 'primary'),
+          button('Usar solo la pantalla', () => void enter(id, false)),
         );
         li.append(start);
       }
@@ -88,8 +90,13 @@ function setupDemo(): void {
 
 // ---------- Laboratorio ----------
 
+let activity: ActivityId = 'materiales';
 let level = new Level1();
-let lab: Lab | null = null;
+let sorting = new Sorting();
+let renderer: WebGLRenderer | null = null;
+const stages: Partial<Record<ActivityId, Stage>> = {};
+/** Escena en uso. */
+let lab: Stage | null = null;
 let tracker: HandTracker | null = null;
 let useHands = false;
 let running = false;
@@ -109,19 +116,33 @@ async function keepAwake(): Promise<void> {
   } catch { /* Opcional: sin esto la pantalla se apaga como siempre. */ }
 }
 
-async function enter(withHands: boolean): Promise<void> {
+async function loadStage(id: ActivityId): Promise<Stage> {
+  const [{ createRenderer }] = await Promise.all([import('./stage'), document.fonts.load('650 84px "Outfit Variable"')]);
+  renderer ??= createRenderer(canvas);
+  if (id === 'acidos') {
+    const { Lab } = await import('./lab');
+    return (stages[id] ??= new Lab(renderer, () => level));
+  }
+  const { Storeroom } = await import('./storeroom');
+  return (stages[id] ??= new Storeroom(renderer, () => sorting));
+}
+
+async function enter(id: ActivityId, withHands: boolean): Promise<void> {
+  activity = id;
+  lab = null;
   level = new Level1();
+  sorting = new Sorting();
+  $('lab').dataset.activity = id;
   notice = '';
   useHands = false;
   running = true;
   $('home').hidden = true;
   $('lab').hidden = false;
   renderPanel();
-  if (!lab) {
-    const [{ Lab }] = await Promise.all([import('./lab'), document.fonts.load('650 84px "Outfit Variable"')]);
-    lab = new Lab(canvas, () => level);
-  }
-  if (!running) return;
+  const stage = await loadStage(id);
+  // Se pudo salir, o entrar a otra actividad, mientras cargaba.
+  if (!running || activity !== id || lab) return;
+  lab = stage;
   layout();
   previous = performance.now();
   requestAnimationFrame(loop);
@@ -197,11 +218,18 @@ function grab(x: number, y: number, roll: number | null): void {
 }
 
 function whyNot(id: string): string {
+  if (activity !== 'acidos') return '';
   if (id === 'gotero') return level.phase === 'verter' ? 'Primero llena el vaso hasta la marca de 50 mL.' : '';
   if (level.tested.includes(id)) return 'Esa sustancia ya está en la escala. Elige otra.';
   if (level.phase === 'verter') return 'Mezclar sustancias sin saber cómo reaccionan es peligroso. Vacía el vaso antes de cambiar.';
   return '';
 }
+
+/** Cambia cuando el panel debe decir otra cosa. */
+const progress = () => (activity === 'acidos'
+  ? `${level.phase} ${level.current?.id}`
+  : `${sorting.phase} ${sorting.round} ${sorting.placed.size} ${[...sorting.misses.values()].reduce((a, b) => a + b, 0)}`);
+let shownProgress = '';
 
 let previous = 0;
 function loop(now: number): void {
@@ -209,13 +237,8 @@ function loop(now: number): void {
   const dt = Math.min(0.05, (now - previous) / 1000);
   previous = now;
   if (useHands && tracker) followHand(now);
-  const phase = level.phase;
-  const started = level.current;
-  lab.update(dt, {
-    onPour: (id, ml) => level.pour(id, ml),
-    onDrop: () => { level.addDrop(); },
-  });
-  if (phase !== level.phase || started !== level.current) renderPanel();
+  lab.update(dt);
+  if (progress() !== shownProgress) renderPanel();
   requestAnimationFrame(loop);
 }
 
@@ -237,7 +260,7 @@ function followHand(now: number): void {
     if (target instanceof HTMLButtonElement) target.click();
     else grab(hand.x, hand.y, hand.roll);
   } else if (!hand.pinching && wasPinching) {
-    lab!.release();
+    lab!.drop();
   }
   wasPinching = hand.pinching;
   lab!.move(hand.x, hand.y, hand.roll);
@@ -261,7 +284,54 @@ interface Talk {
 const act = (text: string, run: () => void, className = '') =>
   button(text, () => { run(); notice = ''; renderPanel(); }, className);
 
+const list = (names: string[]) => new Intl.ListFormat('es').format(names);
+
+function talkSorting(): Talk {
+  const { phase, last, round } = sorting;
+  if (phase === 'ordenar') {
+    if (!last) {
+      return {
+        title: round ? 'Ahora, los materiales para separar mezclas' : 'Lleva cada material a su nombre',
+        body: useHands
+          ? 'Junta el pulgar y el índice para tomar un material. Abre la mano sobre su nombre para dejarlo.'
+          : 'Arrastra un material del estante desordenado y suéltalo sobre su nombre.',
+      };
+    }
+    const { item, slot } = last;
+    if (item === slot) return { title: `${item.name}: correcto`, body: item.use };
+    return {
+      title: `No es ${slot.called}`,
+      body: `${capitalize(slot.called)} ${slot.look}. ${sorting.reveal ? 'El nombre correcto está iluminado.' : 'Compara y prueba otra vez.'}`,
+    };
+  }
+  if (phase === 'ordenado') {
+    return {
+      title: `${last!.item.name}: correcto`,
+      body: last!.item.use,
+      actions: [act(round + 1 < ROUNDS.length ? 'Estante ordenado. Ir al siguiente' : 'Ir a la pregunta final', () => sorting.next(), 'primary')],
+    };
+  }
+  if (phase === 'pregunta') {
+    return {
+      title: QUESTION.question,
+      body: sorting.wrongOption?.feedback ?? 'Pregunta final. Piensa en cuál mide con más exactitud.',
+      actions: QUESTION.options.map((option) => act(option.text, () => {
+        sorting.answer(option);
+        if (sorting.phase === 'completo') localStorage.setItem(DONE_KEYS.materiales, '1');
+      }, 'primary')),
+    };
+  }
+  const { missed } = sorting;
+  return {
+    title: `Correcto. Ubicaste ${MATERIALS.length - missed.length} de ${MATERIALS.length} al primer intento`,
+    body: `${QUESTION.options.find((o) => o.correct)!.feedback}${
+      missed.length ? ` Conviene repasar: ${list(missed.map((m) => m.name.toLowerCase().replace('erlenmeyer', 'Erlenmeyer').replace('bunsen', 'Bunsen')))}.` : ''}`,
+    actions: [act('Repetir', () => { sorting = new Sorting(); }), button('Volver al inicio', exit, 'primary')],
+  };
+}
+
 function talk(): Talk {
+  if (activity === 'materiales') return talkSorting();
   const { current, phase } = level;
   const count = level.tested.length;
 
@@ -322,16 +392,15 @@ function talk(): Talk {
       body: level.challengeWrong?.feedback ?? 'Pregunta final. Piensa en cómo cambia [H⁺] a lo largo de la escala.',
       actions: CHALLENGE.options.map((option) => act(option.text, () => {
         level.answerChallenge(option);
-        if (level.phase === 'completo') localStorage.setItem(DONE_KEY, '1');
+        if (level.phase === 'completo') localStorage.setItem(DONE_KEYS.acidos, '1');
       }, 'primary')),
     };
   }
   const surprises = level.surprises.map((s) => s.name);
-  const list = new Intl.ListFormat('es').format(surprises);
   return {
-    title: 'Nivel 1 completado',
+    title: 'Ácidos y bases: completado',
     body: `${CHALLENGE.options.find((o) => o.correct)!.feedback} ${
-      surprises.length ? `Conviene repasar lo que no esperabas: ${list}.` : 'Todas tus predicciones se cumplieron.'}`,
+      surprises.length ? `Conviene repasar lo que no esperabas: ${list(surprises)}.` : 'Todas tus predicciones se cumplieron.'}`,
     actions: [
       act('Repetir', () => { level = new Level1(); }),
       button('Volver al inicio', exit, 'primary'),
@@ -340,6 +409,7 @@ function talk(): Talk {
 }
 
 function renderPanel(): void {
+  shownProgress = progress();
   const { title, body, numbers, actions = [] } = talk();
   const message = [el('h2', title), el('p', notice || body)];
   if (numbers) message.push(el('p', numbers, 'numbers'));
@@ -354,6 +424,7 @@ document.documentElement.style.setProperty(
   '--escala', `linear-gradient(90deg, ${Array.from({ length: 15 }, (_, i) => css(i)).join(', ')})`);
 
 function renderScale(): void {
+  $('scale').hidden = activity !== 'acidos';
   const ends = el('div', '', 'ends');
   ends.append(el('span', '0 ácido'), el('span', '7 neutro'), el('span', '14 base'));
   const at = (pH: number, className: string) => {
@@ -378,16 +449,15 @@ canvas.addEventListener('pointerdown', (e) => {
   grab(e.clientX, e.clientY, null);
 });
 canvas.addEventListener('pointermove', (e) => { if (e.isPrimary && e.buttons) lab?.move(e.clientX, e.clientY, null); });
-for (const type of ['pointerup', 'pointercancel'] as const) {
-  canvas.addEventListener(type, (e) => { if (e.isPrimary) lab?.release(); });
-}
+canvas.addEventListener('pointerup', (e) => { if (e.isPrimary) lab?.drop(); });
+canvas.addEventListener('pointercancel', (e) => { if (e.isPrimary) lab?.release(); });
 $('exit').onclick = exit;
 $('flip').onclick = () => void startCamera(tracker?.facing === 'user' ? 'environment' : 'user');
 addEventListener('resize', layout);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) void keepAwake(); });
 
 if (import.meta.env.DEV) {
-  Object.assign(window, { illari: { level: () => level, where: (id: string) => lab?.screenPosition(id) } });
+  Object.assign(window, { illari: { level: () => level, sorting: () => sorting, where: (id: string) => lab?.screenPosition(id) } });
 }
 setupDemo();
 renderHome();

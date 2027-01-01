@@ -4,12 +4,15 @@ import type { RGB } from './chemistry';
 export const toColor = ([r, g, b]: RGB) =>
   new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace);
 
-const v2 = (points: number[][]) => points.map(([x, y]) => new THREE.Vector2(x, y));
+export const v2 = (points: number[][]) => points.map(([x, y]) => new THREE.Vector2(x, y));
 
 // ---------- Luz ----------
 
-/** Estudio con ventanas altas: son las que dibujan los reflejos verticales del vidrio. */
-export function setupLight(renderer: THREE.WebGLRenderer, scene: THREE.Scene): void {
+/**
+ * Estudio con ventanas altas: son las que dibujan los reflejos verticales del vidrio.
+ * `centerY` y `reach` delimitan la zona con sombras.
+ */
+export function setupLight(renderer: THREE.WebGLRenderer, scene: THREE.Scene, centerY = 1.5, reach = 3.5): void {
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -37,11 +40,11 @@ export function setupLight(renderer: THREE.WebGLRenderer, scene: THREE.Scene): v
   pmrem.dispose();
 
   const key = new THREE.DirectionalLight(0xfff3e2, 2);
-  key.position.set(-3, 7, 6);
-  key.target.position.set(0, 1.5, 0);
+  key.position.set(-3, centerY + 5.5, 6);
+  key.target.position.set(0, centerY, 0);
   key.castShadow = true;
   key.shadow.mapSize.set(1024, 1024);
-  Object.assign(key.shadow.camera, { left: -3, right: 3, top: 3.5, bottom: -3.5, near: 1, far: 16 });
+  Object.assign(key.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: 16 });
   key.shadow.radius = 5;
   key.shadow.intensity = 0.55;
   key.shadow.bias = -0.0005;
@@ -62,7 +65,7 @@ const COMPOSE = `
   gl_FragColor = vec4((bodyTint * bodyAlpha + totalSpecular) / max(alphaOut, 0.001), alphaOut);
 `;
 
-function translucent(
+export function translucent(
   key: string, body: string, options: THREE.MeshStandardMaterialParameters,
   uniforms: Record<string, THREE.IUniform> = {},
 ): THREE.MeshStandardMaterial {
@@ -140,20 +143,20 @@ const liquid = (uniforms: LiquidUniforms, surface: boolean, side: THREE.Side = T
     if (cut) totalSpecular *= 0.0;`}`,
   { side, toneMapped: false }, uniforms);
 
-function mesh(geometry: THREE.BufferGeometry, material: THREE.Material, order = 0): THREE.Mesh {
+export function mesh(geometry: THREE.BufferGeometry, material: THREE.Material, order = 0): THREE.Mesh {
   const m = new THREE.Mesh(geometry, material);
   m.renderOrder = order;
   return m;
 }
 
 /** Vidrio en dos capas, para que lo de adentro quede entre la pared de atrás y la de adelante. */
-function glassShell(geometry: THREE.BufferGeometry, make = glass): THREE.Mesh[] {
+export function glassShell(geometry: THREE.BufferGeometry, make = glass): THREE.Mesh[] {
   return [mesh(geometry, make(THREE.BackSide), 1), mesh(geometry, make(THREE.FrontSide), 5)];
 }
 
 // ---------- Texturas ----------
 
-function paint(width: number, height: number, draw: (ctx: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
+export function paint(width: number, height: number, draw: (ctx: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
@@ -164,7 +167,7 @@ function paint(width: number, height: number, draw: (ctx: CanvasRenderingContext
   return map;
 }
 
-const FONT = '"Outfit Variable", sans-serif';
+export const FONT = '"Outfit Variable", sans-serif';
 
 /** Mesa de resina gris, como las de laboratorio. */
 export function buildBench(width: number, depth: number): THREE.Mesh {
@@ -361,6 +364,14 @@ const BODY = 0.52;
 
 export interface BottleSpec { label: string; color: THREE.Color; opacity: number; plastic: boolean }
 
+/** Dibuja un objeto por encima de los demás. */
+export function bringForward(object: THREE.Object3D, front: boolean): void {
+  object.traverse((o) => {
+    o.userData.order ??= o.renderOrder;
+    o.renderOrder = o.userData.order + (front ? 10 : 0);
+  });
+}
+
 export class Bottle {
   readonly group = new THREE.Group();
   readonly cap: THREE.Mesh;
@@ -442,12 +453,7 @@ export class Bottle {
   }
 
   /** Dibuja el frasco por encima de los demás mientras está en la mano. */
-  bringForward(front: boolean): void {
-    this.group.traverse((o) => {
-      o.userData.order ??= o.renderOrder;
-      o.renderOrder = o.userData.order + (front ? 10 : 0);
-    });
-  }
+  bringForward(front: boolean): void { bringForward(this.group, front); }
 }
 
 // ---------- Gotero ----------

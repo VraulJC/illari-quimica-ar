@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { classify, formatScientific, hydrogenConcentration, indicatorColorName, pHFromHydrogen, universalIndicator, type Category } from '../src/chemistry';
 import { GestureReader, videoToScreen, wrapAngle, type Point } from '../src/gestures';
 import { CHALLENGE, DROPS, hintText, Level1, MAX_HINTS, SUBSTANCES, TARGET_ML } from '../src/level1';
+import { MATERIALS, QUESTION, ROUNDS, Sorting } from '../src/materials';
 
 describe('química', () => {
   it('convierte entre pH y [H⁺]', () => {
@@ -124,5 +125,44 @@ describe('gestos', () => {
   });
   it('normaliza ángulos', () => {
     expect(wrapAngle(1.5 * Math.PI)).toBeCloseTo(-Math.PI / 2);
+  });
+});
+
+describe('materiales de laboratorio', () => {
+  const sortRound = (s: Sorting) => { for (const { id } of ROUNDS[s.round]) expect(s.place(id, id)).toBe(true); };
+
+  it('mezcla los mismos materiales en ambos estantes', () => {
+    const s = new Sorting();
+    const ids = (list: { id: string }[]) => list.map((m) => m.id).sort();
+    expect(ids(s.mess)).toEqual(ids(ROUNDS[0]));
+    expect(ids(s.slots)).toEqual(ids(ROUNDS[0]));
+    expect(new Set(MATERIALS.map((m) => m.id)).size).toBe(12);
+  });
+  it('ilumina el nombre tras dos errores y los cuenta una vez por material', () => {
+    const s = new Sorting();
+    expect(s.place('bureta', 'pipeta')).toBe(false);
+    expect(s.reveal).toBeNull();
+    s.place('bureta', 'probeta');
+    expect(s.reveal).toBe('bureta');
+    expect(s.place('bureta', 'bureta')).toBe(true);
+    expect(s.reveal).toBeNull();
+    expect(s.missed.map((m) => m.id)).toEqual(['bureta']);
+  });
+  it('no acepta un nombre ocupado ni avanza con el estante incompleto', () => {
+    const s = new Sorting();
+    s.place('vaso', 'vaso');
+    expect(s.place('fiola', 'vaso')).toBe(false);
+    expect(s.misses.size).toBe(0);
+    s.next();
+    expect(s.round).toBe(0);
+  });
+  it('recorre los dos estantes y termina con la pregunta', () => {
+    const s = new Sorting();
+    sortRound(s); s.next(); sortRound(s); s.next();
+    expect(s.phase).toBe('pregunta');
+    s.answer(QUESTION.options[0]);
+    expect(s.phase).toBe('pregunta');
+    s.answer(QUESTION.options.find((o) => o.correct)!);
+    expect(s.phase).toBe('completo');
   });
 });

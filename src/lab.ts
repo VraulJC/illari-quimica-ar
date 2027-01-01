@@ -5,6 +5,7 @@ import {
   buildIndicatorBottle, buildShelf, DROPPER_TIP, setupLight, Stream, toColor,
 } from './glassware';
 import { wrapAngle } from './gestures';
+import { Stage, type Frame } from './stage';
 import { DROPS, SUBSTANCES, TARGET_ML, type Level1 } from './level1';
 
 const PLANE_Z = 0.9;
@@ -17,8 +18,7 @@ const POUR_ANGLE = (50 * Math.PI) / 180;
 const POUR_ML_PER_S = 24;
 const DROP_EVERY_S = 0.6;
 const DROPPER_ID = 'gotero';
-/** Zona que debe quedar visible, en unidades de la escena. */
-const FRAME = { width: 4.1, bottom: -0.15, top: 4.35 };
+const FRAME: Frame = { width: 4.1, bottom: -0.15, top: 4.35 };
 
 interface Item {
   id: string;
@@ -37,29 +37,19 @@ interface Held {
   roll: number;
 }
 
-export interface Insets { top: number; right: number; bottom: number }
-
-export class Lab {
-  private readonly renderer: THREE.WebGLRenderer;
-  private readonly scene = new THREE.Scene();
-  private readonly camera = new THREE.PerspectiveCamera(32, 1, 0.1, 60);
+export class Lab extends Stage {
   private readonly items: Item[] = [];
   private readonly beaker = new Beaker();
   private readonly stream = new Stream();
-  private readonly drop = buildDrop(INK);
-  private readonly raycaster = new THREE.Raycaster();
-  private readonly plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -PLANE_Z);
+  private readonly droplet = buildDrop(INK);
   private held: Held | null = null;
   private dropTimer = 0;
   private time = 0;
-  private slowness = 0;
-  private size: [number, number, Insets] | null = null;
   /** Conserva el color mientras el vaso se vacía. */
   private lastMix = 0;
 
-  constructor(canvas: HTMLCanvasElement, private readonly level: () => Level1) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2.5));
+  constructor(renderer: THREE.WebGLRenderer, private readonly level: () => Level1) {
+    super(renderer, PLANE_Z);
     setupLight(this.renderer, this.scene);
 
     for (const y of SHELVES) {
@@ -72,7 +62,7 @@ export class Lab {
     const indicator = buildIndicatorBottle();
     indicator.position.set(DROPPER_HOME.x, 0, PLANE_Z);
     this.beaker.group.position.set(BEAKER_X, 0, PLANE_Z);
-    this.scene.add(bench, indicator, this.beaker.group, this.stream.mesh, this.drop);
+    this.scene.add(bench, indicator, this.beaker.group, this.stream.mesh, this.droplet);
 
     SUBSTANCES.forEach((s, i) => {
       const color = toColor(s.color);
@@ -85,40 +75,13 @@ export class Lab {
       object.position.copy(home);
       this.scene.add(object);
     }
-    this.drop.visible = false;
+    this.droplet.visible = false;
   }
 
-  resize(width: number, height: number, insets: Insets): void {
-    this.size = [width, height, insets];
-    this.renderer.setSize(width, height, false);
-    const freeW = width - insets.right;
-    const freeH = height - insets.top - insets.bottom;
-    const frameH = FRAME.top - FRAME.bottom;
-    const unitsPerPixel = Math.max(FRAME.width / freeW, frameH / freeH);
-    const tan = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
-    this.camera.aspect = width / height;
-    this.camera.position.set(0, FRAME.bottom + frameH / 2, PLANE_Z + (unitsPerPixel * height) / (2 * tan));
-    this.camera.setViewOffset(
-      width, height, insets.right / 2, (insets.bottom - insets.top) / 2, width, height,
-    );
-    this.camera.updateMatrixWorld();
-  }
+  protected frame(): Frame { return FRAME; }
 
-  private pointer(x: number, y: number): THREE.Vector2 {
-    return new THREE.Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2);
-  }
-
-  private toWorld(x: number, y: number): THREE.Vector3 {
-    this.raycaster.setFromCamera(this.pointer(x, y), this.camera);
-    return this.raycaster.ray.intersectPlane(this.plane, new THREE.Vector3()) ?? new THREE.Vector3();
-  }
-
-  /** Posición en pantalla de un objeto. */
-  screenPosition(id: string): { x: number; y: number } | null {
-    const item = this.items.find((i) => i.id === id);
-    if (!item) return null;
-    const p = item.object.position.clone().project(this.camera);
-    return { x: ((p.x + 1) / 2) * innerWidth, y: ((1 - p.y) / 2) * innerHeight };
+  protected position(id: string): THREE.Vector3 | null {
+    return this.items.find((i) => i.id === id)?.object.position ?? null;
   }
 
   private usable(id: string): boolean {
@@ -126,7 +89,6 @@ export class Lab {
     return id === DROPPER_ID ? level.phase === 'indicador' : level.canPour(id);
   }
 
-  /** Agarra el objeto más cercano al punto. Devuelve su id, o null si no hay ninguno cerca. */
   grab(x: number, y: number, roll: number | null): string | null {
     this.release();
     const a = this.screenPosition(SUBSTANCES[0].id)!;
@@ -158,12 +120,13 @@ export class Lab {
 
   release(): void { this.held = null; }
 
-  update(dt: number, callbacks: { onPour(id: string, ml: number): void; onDrop(): void }): void {
+  drop(): void { this.release(); }
+
+  update(dt: number): void {
     this.time += dt;
-    this.adaptQuality(dt);
     const ease = 1 - Math.exp(-dt * 11);
     this.stream.mesh.visible = false;
-    this.drop.visible = false;
+    this.droplet.visible = false;
     if (this.held && !this.usable(this.held.item.id)) this.release();
 
     for (const item of this.items) {
@@ -195,13 +158,13 @@ export class Lab {
         item.bottle.bringForward(item.object.position.z > 0.15);
         item.bottle.update();
       }
-      if (held) this.transfer(item, dt, callbacks);
+      if (held) this.transfer(item, dt);
     }
     this.updateBeaker(dt);
-    this.renderer.render(this.scene, this.camera);
+    this.render(dt);
   }
 
-  private transfer(item: Item, dt: number, { onPour, onDrop }: Parameters<Lab['update']>[1]): void {
+  private transfer(item: Item, dt: number): void {
     const surface = this.beaker.surfaceY;
     if (item.id === DROPPER_ID) {
       const over = Math.abs(item.object.position.x - BEAKER_X) < 0.2 && item.object.position.y > BEAKER_HEIGHT + 0.6;
@@ -209,13 +172,13 @@ export class Lab {
       this.dropTimer += dt;
       const t = Math.min(1, this.dropTimer / DROP_EVERY_S);
       const tip = item.object.position.y - DROPPER_TIP - 0.06;
-      this.drop.visible = true;
-      this.drop.position.set(BEAKER_X, tip + (surface - tip) * t * t, PLANE_Z);
+      this.droplet.visible = true;
+      this.droplet.position.set(BEAKER_X, tip + (surface - tip) * t * t, PLANE_Z);
       if (t >= 1) {
         this.dropTimer = 0;
         this.beaker.addDye();
         this.beaker.disturb(0.6);
-        onDrop();
+        this.level().addDrop();
       }
       return;
     }
@@ -227,17 +190,7 @@ export class Lab {
     mouth.y -= 0.1;
     this.stream.show(mouth, surface, side, item.color, item.opacity, this.time);
     this.beaker.disturb(1);
-    onPour(item.id, POUR_ML_PER_S * dt);
-  }
-
-  /** Si el teléfono no llega a unos 30 cuadros por segundo de forma sostenida, baja la resolución. */
-  private adaptQuality(dt: number): void {
-    this.slowness = Math.max(0, this.slowness + (dt > 0.034 ? dt : -dt));
-    const ratio = this.renderer.getPixelRatio();
-    if (this.slowness < 1.5 || ratio <= 1 || !this.size) return;
-    this.slowness = 0;
-    this.renderer.setPixelRatio(Math.max(1, ratio - 0.5));
-    this.resize(...this.size);
+    this.level().pour(item.id, POUR_ML_PER_S * dt);
   }
 
   private updateBeaker(dt: number): void {

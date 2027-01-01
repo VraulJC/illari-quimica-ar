@@ -4,10 +4,11 @@ App web para Android que enseña química básica. El laboratorio 3D aparece sob
 
 ## Niveles
 
-1. **Ácidos y bases** (secundaria, básico): listo.
-2. **Concentraciones** (secundaria, avanzado): pendiente.
-3. **Estequiometría** (preuniversitario): pendiente.
-4. **Equilibrio ácido-base** (universidad): pendiente.
+1. **Materiales de laboratorio**: listo. Se ordenan 12 materiales llevándolos a su nombre.
+2. **Ácidos y bases** (secundaria, básico): listo.
+3. **Concentraciones** (secundaria, avanzado): pendiente.
+4. **Estequiometría** (preuniversitario): pendiente.
+5. **Equilibrio ácido-base** (universidad): pendiente.
 
 ## Cómo enseña
 
@@ -37,10 +38,14 @@ En un teléfono, la cámara solo funciona si la página se abre con `https`.
 ## Código
 
 - `src/chemistry.ts`: cálculos de pH y colores del indicador
-- `src/level1.ts`: sustancias y reglas del nivel 1
+- `src/level1.ts`: sustancias y reglas de Ácidos y bases
+- `src/materials.ts`: materiales y reglas de Materiales de laboratorio
 - `src/gestures.ts`: convierte los puntos de la mano en pinza y giro
 - `src/hands.ts`: cámara y MediaPipe
-- `src/lab.ts`: escena 3D
+- `src/stage.ts`: cámara 3D y encuadre comunes a las escenas
+- `src/lab.ts`: escena de Ácidos y bases
+- `src/storeroom.ts`: escena de los dos estantes
+- `src/equipment.ts`: materiales de laboratorio en 3D
 - `src/glassware.ts`: vidrio, líquidos, frascos y luz
 - `src/demo.ts`: vaso interactivo de la portada
 - `src/main.ts`: interfaz
