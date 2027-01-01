@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#cfe9f7" />
+    <meta name="theme-color" content="#1d1a33" />
     <link rel="icon" href="icons/icon-192.png" />
     <title>Illari: laboratorio de química</title>
   </head>
@@ -11,12 +11,12 @@
     <main id="home">
       <header>
         <h1>Illari</h1>
-        <p>El laboratorio de química que cabe en tu mesa.</p>
+        <p>Laboratorio de química en realidad aumentada</p>
       </header>
       <section id="demo" aria-label="Escala de pH">
-        <div id="demo-illa"></div>
+        <canvas id="demo-scene" aria-hidden="true"></canvas>
         <p id="demo-text"></p>
-        <input id="demo-range" type="range" min="0" max="14" step="0.1" value="5" aria-label="pH" />
+        <input id="demo-range" type="range" min="0" max="14" step="0.1" value="9" aria-label="pH" />
       </section>
       <ol id="levels"></ol>
     </main>
@@ -32,10 +32,7 @@
       </div>
       <section id="panel">
         <div id="scale" aria-hidden="true"></div>
-        <div id="talk">
-          <div id="guide"></div>
-          <div id="message" aria-live="polite"></div>
-        </div>
+        <div id="message" aria-live="polite"></div>
         <div id="actions"></div>
       </section>
     </div>

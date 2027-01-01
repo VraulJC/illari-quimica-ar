@@ -1,11 +1,11 @@
-import '@fontsource-variable/gabarito';
+import '@fontsource-variable/outfit';
 import './style.css';
 import { registerSW } from 'virtual:pwa-register';
 import {
   formatPH, formatScientific, hydrogenConcentration, indicatorColorName, universalIndicator, type Category,
 } from './chemistry';
+import type { Demo } from './demo';
 import type { HandTracker } from './hands';
-import { Illa, type Mood } from './illa';
 import type { Lab } from './lab';
 import { CHALLENGE, hintText, Level1, MAX_HINTS, SUBSTANCES } from './level1';
 
@@ -29,10 +29,10 @@ const button = (text: string, onClick: () => void, className = '') => {
 
 const DONE_KEY = 'illari.nivel1';
 const LEVELS = [
-  { title: 'Ácidos y bases', about: '¿Qué tienen en común el limón y el vinagre? Haz tu apuesta, échales indicador y descúbrelo.' },
-  { title: 'Concentraciones', about: 'Prepara soluciones y dilúyelas sin pasarte.' },
-  { title: 'Estequiometría', about: 'Descubre qué reactivo se acaba primero.' },
-  { title: 'Equilibrio ácido-base', about: 'Ka, pKa y soluciones que se resisten a cambiar de pH.' },
+  { title: 'Ácidos y bases', about: 'Predice si seis sustancias son ácidas, neutras o básicas y compruébalo con un indicador.' },
+  { title: 'Concentraciones', about: 'Prepara soluciones y calcula su molaridad al diluirlas.' },
+  { title: 'Estequiometría', about: 'Encuentra el reactivo limitante y realiza una titulación.' },
+  { title: 'Equilibrio ácido-base', about: 'Trabaja con Ka, pKa y soluciones amortiguadoras.' },
 ];
 
 function renderHome(): void {
@@ -41,13 +41,13 @@ function renderHome(): void {
       const li = el('li');
       const ready = i === 0;
       const done = ready && localStorage.getItem(DONE_KEY) !== null;
-      li.append(el('h2', `Nivel ${i + 1}: ${title}`), el('p', ready ? about : `${about} Muy pronto.`));
-      if (done) li.append(el('p', '¡Ya lo completaste! Vuelve cuando quieras.'));
+      li.append(el('h2', `Nivel ${i + 1}: ${title}`), el('p', ready ? about : `${about} En preparación.`));
+      if (done) li.append(el('p', 'Completado. Puedes repetirlo cuando quieras.'));
       if (ready) {
         const start = el('div', '', 'start');
         start.append(
-          button('Jugar con las manos', () => void enter(true), 'primary'),
-          button('Jugar con el dedo', () => void enter(false)),
+          button('Usar cámara y manos', () => void enter(true), 'primary'),
+          button('Usar solo la pantalla', () => void enter(false)),
         );
         li.append(start);
       }
@@ -62,21 +62,28 @@ const EXAMPLES: [number, string][] = [
   [10.5, 'leche de magnesia'], [11.5, 'amoníaco doméstico'], [12.6, 'lejía'],
 ];
 
+let demo: Demo | null = null;
+
 function setupDemo(): void {
-  const illa = new Illa();
-  $('demo-illa').append(illa.element);
   const range = $<HTMLInputElement>('demo-range');
   const update = () => {
     const pH = Number(range.value);
     const [, name] = EXAMPLES.reduce((a, b) => (Math.abs(b[0] - pH) < Math.abs(a[0] - pH) ? b : a));
-    const extreme = pH < 1.2 || pH > 12;
-    illa.show(extreme ? 'sorprendida' : 'feliz', pH);
-    $('demo-text').replaceChildren(el('strong', `pH ${formatPH(pH)}`), el('span', `Así me pongo con algo como ${name}.`));
-    range.setAttribute('aria-valuetext', `pH ${formatPH(pH)}, ${name}`);
+    $('demo-text').replaceChildren(el('strong', `pH ${formatPH(pH)}`), el('span', `Similar a: ${name}`));
+    range.setAttribute('aria-valuetext', `pH ${formatPH(pH)}, similar a ${name}`);
+    demo?.show(pH);
   };
   range.oninput = update;
   update();
-  $('demo-text').lastElementChild!.textContent = 'Soy Illa, una gota de indicador. Mueve la escala y mira cómo cambio.';
+  void Promise.all([import('./demo'), document.fonts.load('600 50px "Outfit Variable"')]).then(([{ Demo }]) => {
+    demo = new Demo($<HTMLCanvasElement>('demo-scene'));
+    demo.show(Number(range.value));
+  }).catch((error: unknown) => {
+    // Sin WebGL la portada sigue funcionando, solo que sin el vaso.
+    console.error(error);
+    $('demo-scene').hidden = true;
+  });
+  addEventListener('resize', () => demo?.wake());
 }
 
 // ---------- Laboratorio ----------
@@ -111,7 +118,7 @@ async function enter(withHands: boolean): Promise<void> {
   $('lab').hidden = false;
   renderPanel();
   if (!lab) {
-    const [{ Lab }] = await Promise.all([import('./lab'), document.fonts.load('650 84px "Gabarito Variable"')]);
+    const [{ Lab }] = await Promise.all([import('./lab'), document.fonts.load('650 84px "Outfit Variable"')]);
     lab = new Lab(canvas, () => level);
   }
   if (!running) return;
@@ -167,6 +174,7 @@ function exit(): void {
   $('lab').hidden = true;
   $('home').hidden = false;
   renderHome();
+  demo?.wake();
 }
 
 function layout(): void {
@@ -189,9 +197,9 @@ function grab(x: number, y: number, roll: number | null): void {
 }
 
 function whyNot(id: string): string {
-  if (id === 'gotero') return level.phase === 'verter' ? 'Todavía no me toca. Primero llena el vaso hasta la rayita de arriba.' : '';
-  if (level.tested.includes(id)) return 'Esa ya la tenemos. Mira su punto en la escala y elige otra.';
-  if (level.phase === 'verter') return 'Mejor no las mezclemos: en un laboratorio puede ser peligroso. Toca «Mejor elijo otro» para cambiar.';
+  if (id === 'gotero') return level.phase === 'verter' ? 'Primero llena el vaso hasta la marca de 50 mL.' : '';
+  if (level.tested.includes(id)) return 'Esa sustancia ya está en la escala. Elige otra.';
+  if (level.phase === 'verter') return 'Mezclar sustancias sin saber cómo reaccionan es peligroso. Vacía el vaso antes de cambiar.';
   return '';
 }
 
@@ -205,7 +213,7 @@ function loop(now: number): void {
   const started = level.current;
   lab.update(dt, {
     onPour: (id, ml) => level.pour(id, ml),
-    onDrop: () => { if (level.addDrop()) lab!.bubble(6); },
+    onDrop: () => { level.addDrop(); },
   });
   if (phase !== level.phase || started !== level.current) renderPanel();
   requestAnimationFrame(loop);
@@ -239,13 +247,10 @@ function followHand(now: number): void {
 // ---------- Panel ----------
 
 const NAMES: [Category, string][] = [['acido', 'Ácido'], ['neutro', 'Neutro'], ['base', 'Base']];
-const IN_TEXT: Record<Category, string> = { acido: 'un ácido', neutro: 'algo neutro', base: 'una base' };
+const IN_TEXT: Record<Category, string> = { acido: 'ácido', neutro: 'neutro', base: 'base' };
 const capitalize = (text: string) => text[0].toUpperCase() + text.slice(1);
-const guide = new Illa();
-$('guide').append(guide.element);
 
 interface Talk {
-  mood: Mood;
   title: string;
   body: string;
   numbers?: string;
@@ -262,8 +267,7 @@ function talk(): Talk {
 
   if (phase === 'verter' && !current) {
     return {
-      mood: count ? 'tranquila' : 'feliz',
-      title: count ? '¿Con cuál seguimos?' : '¡Hola! Soy Illa. ¿Con qué empezamos?',
+      title: count ? 'Elige la siguiente sustancia' : 'Elige una sustancia y viértela en el vaso',
       body: useHands
         ? 'Junta el pulgar y el índice para tomar un frasco. Llévalo sobre el vaso e inclina la mano.'
         : 'Arrastra un frasco con el dedo hasta ponerlo encima del vaso.',
@@ -271,37 +275,33 @@ function talk(): Talk {
   }
   if (phase === 'verter') {
     return {
-      mood: 'tranquila',
-      title: `${capitalize(current!.name)}, ¡buena elección!`,
-      body: 'Llena el vaso hasta la rayita de arriba.',
-      actions: [act('Mejor elijo otro', () => level.empty())],
+      title: `${capitalize(current!.name)}: vierte 50 mL`,
+      body: 'Sigue hasta la marca más alta del vaso.',
+      actions: [act('Vaciar y elegir otra', () => level.empty())],
     };
   }
   if (phase === 'predecir') {
     return {
-      mood: 'curiosa',
-      title: 'Antes del indicador, ¿tú qué crees que es?',
-      body: `Piensa dónde has visto ${current!.name}. Aquí no hay respuesta mala, ¡es tu apuesta!`,
+      title: '¿Qué esperas que sea?',
+      body: `Haz una predicción sobre ${current!.name} antes de usar el indicador. No se califica.`,
       actions: NAMES.map(([category, text]) => act(text, () => level.predict(category))),
     };
   }
   if (phase === 'indicador') {
     return {
-      mood: 'curiosa',
-      title: 'Veamos si aciertas. ¡Me toca!',
-      body: 'Lleva el gotero rojo sobre el vaso. Está lleno de gotas como yo, que cambian de color según el pH.',
+      title: 'Comprueba tu predicción',
+      body: 'Lleva el gotero sobre el vaso. El indicador universal cambia de color según el pH.',
     };
   }
   if (phase === 'responder') {
     const { hints, lastWrong } = level;
-    const actions = NAMES.map(([category, text]) => act(text, () => { if (level.answer(category)) lab?.bubble(26); }, 'primary'));
-    if (hints < MAX_HINTS) actions.push(act(hints ? 'Otra pista' : 'Dame una pista', () => level.askHint(), 'quiet'));
+    const actions = NAMES.map(([category, text]) => act(text, () => level.answer(category), 'primary'));
+    if (hints < MAX_HINTS) actions.push(act(hints ? 'Otra pista' : 'Ver una pista', () => level.askHint(), 'quiet'));
     return {
-      mood: 'curiosa',
-      title: lastWrong ? 'Casi. Mirémoslo juntos'
-        : hints ? 'Ahí va una pista'
-        : `¡Nos pusimos de color ${indicatorColorName(current!.pH)}!`,
-      body: hints ? hintText(current!, hints) : 'Busca ese color en la escala. Entonces, ¿qué es?',
+      title: lastWrong ? 'Aún no. Revisa esta pista'
+        : hints ? 'Una pista'
+        : `El líquido se volvió ${indicatorColorName(current!.pH)}`,
+      body: hints ? hintText(current!, hints) : 'Busca ese color en la escala. ¿Qué es la sustancia?',
       actions,
     };
   }
@@ -310,18 +310,16 @@ function talk(): Talk {
     const expected = level.predictions.get(id)!;
     const left = SUBSTANCES.length - count;
     return {
-      mood: level.predictionCameTrue ? 'feliz' : 'sorprendida',
-      title: level.predictionCameTrue ? '¡Lo sabías! Tu apuesta se cumplió' : `¡Sorpresa! Creías que era ${IN_TEXT[expected]}`,
+      title: level.predictionCameTrue ? 'Correcto, como predijiste' : `Correcto. Habías predicho: ${IN_TEXT[expected]}`,
       body: fact,
-      numbers: `pH ${formatPH(pH)}, es decir, [H⁺] = ${formatScientific(hydrogenConcentration(pH))} mol/L`,
-      actions: [act(left ? `Lavar el vaso y seguir (${left === 1 ? 'falta 1' : `faltan ${left}`})` : 'Ir al reto final', () => level.empty(), 'primary')],
+      numbers: `pH ${formatPH(pH)}; [H⁺] = ${formatScientific(hydrogenConcentration(pH))} mol/L`,
+      actions: [act(left ? `Lavar el vaso y seguir (${left === 1 ? 'falta 1' : `faltan ${left}`})` : 'Ir a la pregunta final', () => level.empty(), 'primary')],
     };
   }
   if (phase === 'reto') {
     return {
-      mood: 'curiosa',
       title: CHALLENGE.question,
-      body: level.challengeWrong?.feedback ?? 'Último reto, sin vaso ni gotero. Solo tú y la escala.',
+      body: level.challengeWrong?.feedback ?? 'Pregunta final. Piensa en cómo cambia [H⁺] a lo largo de la escala.',
       actions: CHALLENGE.options.map((option) => act(option.text, () => {
         level.answerChallenge(option);
         if (level.phase === 'completo') localStorage.setItem(DONE_KEY, '1');
@@ -331,25 +329,22 @@ function talk(): Talk {
   const surprises = level.surprises.map((s) => s.name);
   const list = new Intl.ListFormat('es').format(surprises);
   return {
-    mood: 'feliz',
-    title: '¡Nivel 1 completado!',
+    title: 'Nivel 1 completado',
     body: `${CHALLENGE.options.find((o) => o.correct)!.feedback} ${
-      surprises.length ? `Recuerda lo que te sorprendió: ${list}.` : 'Y acertaste todas tus apuestas.'}`,
+      surprises.length ? `Conviene repasar lo que no esperabas: ${list}.` : 'Todas tus predicciones se cumplieron.'}`,
     actions: [
-      act('Jugar otra vez', () => { level = new Level1(); }),
+      act('Repetir', () => { level = new Level1(); }),
       button('Volver al inicio', exit, 'primary'),
     ],
   };
 }
 
 function renderPanel(): void {
-  const { mood, title, body, numbers, actions = [] } = talk();
+  const { title, body, numbers, actions = [] } = talk();
   const message = [el('h2', title), el('p', notice || body)];
   if (numbers) message.push(el('p', numbers, 'numbers'));
   $('message').replaceChildren(...message);
   $('actions').replaceChildren(...actions);
-  const revealed = level.phase === 'responder' || level.phase === 'resultado';
-  guide.show(mood, revealed ? level.current!.pH : null);
   renderScale();
   layout();
 }

@@ -4,19 +4,24 @@ export interface Substance {
   id: string;
   name: string;
   label: string;
+  /** Segunda línea de la etiqueta. No debe delatar si es ácido o base. */
+  detail: string;
   pH: number;
   color: RGB;
+  /** Qué tan turbio o denso se ve, de 0 a 1. */
+  opacity: number;
+  plastic?: boolean;
   fact: string;
 }
 
 /** Valores de pH típicos: los reales varían según la marca y la concentración. */
 export const SUBSTANCES: Substance[] = [
-  { id: 'limon', name: 'jugo de limón', label: 'Limón', pH: 2.3, color: [244, 236, 170], fact: 'Lo agrio que sientes en la boca es su ácido cítrico.' },
-  { id: 'bicarbonato', name: 'agua con bicarbonato', label: 'Bicarbonato', pH: 8.3, color: [236, 242, 246], fact: 'Es una base suave. Con un ácido suelta gas, y así esponja los queques.' },
-  { id: 'agua', name: 'agua pura', label: 'Agua pura', pH: 7, color: [205, 230, 244], fact: 'Ni ácida ni básica: a 25 °C tiene tantos H⁺ como OH⁻.' },
-  { id: 'soda', name: 'soda cáustica', label: 'Soda cáustica', pH: 13, color: [230, 236, 240], fact: 'Es NaOH, una base fuerte que destapa cañerías y quema la piel. En la vida real, siempre con guantes y lentes.' },
-  { id: 'vinagre', name: 'vinagre', label: 'Vinagre', pH: 2.9, color: [240, 226, 196], fact: 'Su ácido acético es débil: solo una pequeña parte de sus moléculas libera H⁺.' },
-  { id: 'jabon', name: 'agua jabonosa', label: 'Jabón', pH: 10, color: [226, 234, 240], fact: '¿Notaste que el jabón resbala? Es típico de las bases.' },
+  { id: 'limon', name: 'jugo de limón', label: 'Limón', detail: 'Jugo colado', pH: 2.3, color: [226, 214, 128], opacity: 0.72, fact: 'Su sabor agrio viene del ácido cítrico.' },
+  { id: 'bicarbonato', name: 'agua con bicarbonato', label: 'Bicarbonato', detail: 'Solución 1 %', pH: 8.3, color: [214, 224, 230], opacity: 0.3, fact: 'Es una base suave. Al reaccionar con un ácido libera CO₂, el gas que esponja la masa al hornear.' },
+  { id: 'agua', name: 'agua pura', label: 'Agua', detail: 'Destilada', pH: 7, color: [196, 218, 230], opacity: 0.2, fact: 'A 25 °C tiene la misma concentración de H⁺ que de OH⁻.' },
+  { id: 'soda', name: 'soda cáustica', label: 'Soda cáustica', detail: 'NaOH 0,1 mol/L', pH: 13, color: [200, 214, 224], opacity: 0.24, plastic: true, fact: 'Es NaOH, una base fuerte. Ataca el vidrio y se guarda en plástico. Concentrada quema la piel: exige guantes y lentes.' },
+  { id: 'vinagre', name: 'vinagre', label: 'Vinagre', detail: 'Blanco, comercial', pH: 2.9, color: [222, 196, 140], opacity: 0.4, fact: 'El ácido acético es débil: solo una pequeña parte de sus moléculas libera H⁺.' },
+  { id: 'jabon', name: 'agua jabonosa', label: 'Jabón', detail: 'Solución diluida', pH: 10, color: [222, 226, 226], opacity: 0.55, fact: 'La sensación resbalosa del jabón es característica de las bases.' },
 ];
 
 export const TARGET_ML = 50;
@@ -36,8 +41,8 @@ export interface ChallengeOption { text: string; correct: boolean; feedback: str
 export const CHALLENGE = {
   question: 'Un jugo tiene pH 3 y otro tiene pH 4. ¿Cuánto más H⁺ tiene el de pH 3?',
   options: [
-    { text: 'Un poco más', correct: false, feedback: 'La escala engaña: un solo paso parece poco, pero no suma, multiplica. ¿Por cuánto?' },
-    { text: 'El doble', correct: false, feedback: 'Vas bien, sí multiplica, pero por más que 2. Piensa en 10⁻³ y 10⁻⁴.' },
+    { text: 'Un poco más', correct: false, feedback: 'La diferencia es mayor de lo que parece: cada paso de la escala no suma, multiplica. ¿Por cuánto?' },
+    { text: 'El doble', correct: false, feedback: 'Es cierto que multiplica, pero por más que 2. Compara 10⁻³ con 10⁻⁴.' },
     { text: '10 veces más', correct: true, feedback: 'Cada paso de la escala multiplica o divide los H⁺ por 10. De pH 3 a pH 5 ya son 100 veces.' },
   ] satisfies ChallengeOption[],
 };
@@ -131,11 +136,11 @@ export class Level1 {
 /** Pistas de lo general a lo específico. La última explica, pero deja responder al estudiante. */
 export function hintText(substance: Substance, step: number): string {
   const category = classify(substance.pH);
-  if (step === 1) return 'Fíjate solo en el color del vaso. ¿En qué parte de la escala lo encuentras?';
-  if (step === 2) return 'Puse una flecha donde la escala tiene ese mismo color. ¿De qué lado del 7 quedó?';
+  if (step === 1) return 'Observa solo el color del vaso. ¿En qué parte de la escala aparece?';
+  if (step === 2) return 'La flecha marca dónde está ese color en la escala. ¿De qué lado del 7 quedó?';
   return {
-    acido: 'La flecha está antes del 7. De ese lado hay más H⁺ que en el agua pura, y a esas sustancias las llamamos ácidos.',
-    neutro: 'La flecha está justo en el 7, donde hay tantos H⁺ como OH⁻. A ese punto medio lo llamamos neutro.',
-    base: 'La flecha está después del 7. De ese lado hay menos H⁺ que en el agua pura, y a esas sustancias las llamamos bases.',
+    acido: 'La flecha está antes del 7. De ese lado hay más H⁺ que en el agua pura, y esas sustancias se llaman ácidos.',
+    neutro: 'La flecha está justo en el 7, donde hay tantos H⁺ como OH⁻. Ese punto medio se llama neutro.',
+    base: 'La flecha está después del 7. De ese lado hay menos H⁺ que en el agua pura, y esas sustancias se llaman bases.',
   }[category];
 }
