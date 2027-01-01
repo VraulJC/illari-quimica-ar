@@ -4,16 +4,18 @@ App web para Android que enseña química básica. El laboratorio 3D aparece sob
 
 ## Recorrido
 
+- **Inicio:** se elige básico o avanzado y se pasa a la sala de espera.
 - **Sala de espera:** puertas de Química, Biología y Física. Las dos últimas están en construcción.
-- **Pasillo de Química:** una puerta por laboratorio.
-- **Laboratorio:** una mesa por experimento. Se entra al experimento desde su mesa.
-- **Navegación convencional:** la lista de laboratorios y experimentos, sin caminar.
+- **Pasillo de Química:** una puerta por laboratorio. Solo se entra con bata, lentes y guantes, que se ponen en «Avatar» o en el vestidor.
+- **Laboratorio:** una mesa por experimento de la modalidad elegida. Se entra al experimento desde su mesa.
+- **Calle:** jardín, pista y autos delante del edificio. Los autos frenan ante quien cruza.
+- **Convencional:** la lista de laboratorios y experimentos, sin caminar.
 - **Ir a:** lleva directo a la sala de espera, al pasillo o a un laboratorio.
-- **Mi avatar:** peinado, traje, colores y accesorios. Se guarda en el dispositivo.
+- **Avatar:** peinado, traje, colores y accesorios. Se guarda en el dispositivo, salvo el equipo de protección, que se pone en cada visita.
 
 ## Laboratorios
 
-Los experimentos cortos, con pistas, son la modalidad básica; el último de cada laboratorio es la avanzada.
+En básico se ven los experimentos cortos, con pistas; en avanzado, la práctica completa. Ácidos y bases es igual en las dos.
 
 1. **Materiales de laboratorio**: listo. Se ordenan 12 materiales llevándolos a su nombre. En básico se corrige en el momento; en avanzado los errores quedan puestos hasta entregar. Se pide un nombre o pseudónimo al empezar y al final se envía o descarga un reporte en PDF con los aciertos y errores. Se puede finalizar antes de completarla.
 2. **Separación de mezclas**: listo. En básico son tres separaciones cortas: arena y sal, agua salada, caliza y arena. En avanzado se separa una mezcla de sal, caliza y arena, y los errores alteran las masas. Se vierte, agita y calienta a mano, y los productos se guardan en un estante.

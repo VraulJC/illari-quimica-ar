@@ -10,9 +10,9 @@ import type { HandTracker } from './hands';
 import type { WebGLRenderer } from 'three';
 import type { Stage } from './stage';
 import { CHALLENGE, hintText, Level1, MAX_HINTS, SUBSTANCES } from './level1';
-import { loadLook } from './avatar';
+import { loadLook, missing } from './avatar';
 import { Campus } from './campus';
-import { type ActivityId, isDone, LABS, markDone, progressText } from './course';
+import { type ActivityId, isDone, LABS, markDone, numberOf, progressText, tables } from './course';
 import { type GasId, GasRun } from './gas';
 import { talkGas } from './gas-talk';
 import { type ExerciseId, Mixture } from './mixture';
@@ -47,16 +47,22 @@ const button = (text: string, onClick: (e: MouseEvent) => void, className = '') 
 /** Una mesa: el laboratorio y el experimento. */
 interface Spot { lab: number; experiment: number }
 
+const MODE_KEY = 'illari.modalidad';
+/** Lo que se eligió en la portada: qué experimentos se muestran. */
+let modality: Mode = localStorage.getItem(MODE_KEY) === 'avanzado' ? 'avanzado' : 'basico';
+
 function renderHome(): void {
+  $('list-mode').textContent = `Modalidad: ${modality === 'basico' ? 'básico' : 'avanzado'}.`;
   $('labs').replaceChildren(...LABS.map(({ id, title, about, experiments }, lab) => {
     const li = el('li');
     li.append(el('h3', `Laboratorio ${lab + 1}: ${title}`), el('p', id ? about : `${about} En construcción.`));
     if (!id) return li;
-    const progress = progressText(lab);
+    const progress = progressText(lab, modality);
     if (progress) li.append(el('p', progress, 'progress'));
-    li.append(...experiments.map(({ name }, experiment) => {
+    li.append(...tables(LABS[lab], modality).map((experiment, i) => {
+      const { name } = experiments[experiment];
       const node = button('', () => begin({ lab, experiment }));
-      node.append(el('b', `Experimento ${experiment + 1}`), el('span', name));
+      node.append(el('b', `Experimento ${i + 1}`), el('span', name));
       if (isDone(lab, experiment)) node.append(el('i', 'Hecho'));
       return node;
     }));
@@ -78,7 +84,7 @@ function begin(spot: Spot): void {
   const { id, title, experiments } = LABS[spot.lab];
   const { name, about } = experiments[spot.experiment];
   const plain = id === 'acidos';
-  $('who-title').textContent = `Experimento ${spot.experiment + 1}: ${name}`;
+  $('who-title').textContent = `Experimento ${numberOf(spot.lab, spot.experiment)}: ${name}`;
   $('who-about').textContent = `${title}. ${about}`;
   $('who-person').hidden = plain;
   const input = $<HTMLInputElement>('student');
@@ -105,7 +111,7 @@ async function openCampus(): Promise<void> {
   $('campus').hidden = false;
   await Promise.all([document.fonts.load('14px "Jersey 15"'), document.fonts.load('700 14px "Montserrat Variable"')]);
   if (!walking || running) return;
-  campus ??= new Campus($<HTMLCanvasElement>('plan'), LABS, loadLook(), { change: showPlace, use, done: isDone });
+  campus ??= new Campus($<HTMLCanvasElement>('plan'), LABS, modality, loadLook(), { change: showPlace, use, done: isDone });
   campus.name = student;
   campus.start();
 }
@@ -117,8 +123,16 @@ function openList(): void {
   $('campus').hidden = true;
   $('home').hidden = false;
   renderHome();
-  demo?.wake();
-  $('list-title').scrollIntoView();
+  scrollTo(0, 0);
+  setupDemo();
+}
+
+/** La portada, con el logo y la modalidad. */
+function openStart(): void {
+  walking = false;
+  campus?.stop();
+  $('campus').hidden = $('home').hidden = true;
+  $('start').hidden = false;
 }
 
 /** Qué hay cerca y qué se puede hacer con eso. */
@@ -126,18 +140,21 @@ function describe(scene: Scene, focus: Thing | null): { title: string; body: str
   const near = focus?.action;
   if (near?.type === 'experimento') {
     const { name, about } = LABS[near.lab].experiments[near.experiment];
-    return { title: `Experimento ${near.experiment + 1}: ${name}`, body: `${about}${isDone(near.lab, near.experiment) ? ' Ya lo hiciste.' : ''}`, action: 'Experimentar' };
+    return { title: `Experimento ${numberOf(near.lab, near.experiment)}: ${name}`, body: `${about}${isDone(near.lab, near.experiment) ? ' Ya lo hiciste.' : ''}`, action: 'Experimentar' };
   }
   if (near?.type === 'vestidor') return { title: 'Vestidor', body: 'Cambia el cabello, el traje y más.', action: 'Cambiar avatar' };
   if (near?.type === 'obra') return { title: near.name, body: 'En construcción. Pronto podrás entrar.' };
   if (near?.type === 'ir' && near.to.startsWith('lab')) {
     const index = Number(near.to.slice(3));
-    return { title: `Laboratorio ${index + 1}: ${LABS[index].title}`, body: `${progressText(index)} Cruza la puerta para entrar.`.trim() };
+    const lacks = missing(avatar());
+    if (lacks.length) return { title: `Laboratorio ${index + 1}: ${LABS[index].title}`, body: `Para entrar te falta: ${list(lacks)}.`, action: 'Ponerme el equipo' };
+    return { title: `Laboratorio ${index + 1}: ${LABS[index].title}`, body: `${progressText(index, modality)} Cruza la puerta para entrar.`.trim() };
   }
+  if (near?.type === 'ir' && near.to === 'espera') return { title: 'Sala de espera', body: 'Cruza la puerta para volver.' };
   if (near?.type === 'ir') return { title: 'Química', body: 'Cruza la puerta para ir a los laboratorios.' };
   return {
     title: scene.name,
-    body: scene.id === 'espera' ? 'Camina hasta la puerta de Química.' : scene.id === 'quimica' ? 'Cada puerta es un laboratorio.' : 'Acércate a la mesa de un experimento.',
+    body: scene.id === 'espera' ? (missing(avatar()).length ? 'Ponte el equipo en el vestidor y ve a Química.' : 'Camina hasta la puerta de Química.') : scene.id === 'quimica' ? 'Cada puerta es un laboratorio.' : 'Acércate a la mesa de un experimento.',
   };
 }
 
@@ -146,20 +163,40 @@ function showPlace(scene: Scene, focus: Thing | null): void {
   $('room').replaceChildren(el('h2', title), el('p', body));
   $('act').hidden = !action;
   $('act-text').textContent = action ?? '';
-  $('act').querySelector('svg')?.replaceWith(icon(focus?.action?.type === 'vestidor' ? 'avatar' : 'usar'));
+  $('act').querySelector('svg')?.replaceWith(icon(focus?.action?.type === 'vestidor' || focus?.action?.type === 'ir' ? 'avatar' : 'usar'));
 }
 
 function use({ action }: Thing): void {
   if (action?.type === 'experimento') begin(action);
-  if (action?.type === 'vestidor') openWardrobe();
+  if (action?.type === 'vestidor' || action?.type === 'ir') openWardrobe();
 }
 
-const openWardrobe = setupWardrobe($<HTMLDialogElement>('wardrobe'), (look) => { if (campus) campus.look = look; });
+const { open: openWardrobe, look: avatar } = setupWardrobe($<HTMLDialogElement>('wardrobe'), (look) => { if (campus) campus.look = look; });
 for (const node of document.querySelectorAll<HTMLElement>('[data-icon]')) node.prepend(icon(node.dataset.icon!));
 $('act').onclick = () => campus?.use();
 $('conventional').onclick = openList;
 $('dress').onclick = () => openWardrobe();
-$('go').onclick = () => campus && openPlaces($<HTMLDialogElement>('places'), campus.world.scene.id, (to) => campus?.visit(to));
+$('go').onclick = () => campus && openPlaces($<HTMLDialogElement>('places'), campus.world.scene.id, modality, (to) => {
+  // Tampoco por este atajo se entra a un laboratorio sin equipo.
+  if (to.startsWith('lab') && missing(avatar()).length) openWardrobe(() => campus?.visit(to));
+  else campus?.visit(to);
+});
+$('cover').onclick = openStart;
+$<HTMLInputElement>('advanced').checked = modality === 'avanzado';
+function renderMode(): void {
+  const advanced = $<HTMLInputElement>('advanced').checked;
+  modality = advanced ? 'avanzado' : 'basico';
+  $('mode-about').textContent = advanced ? 'Prácticas completas, sin pistas y con cálculos.' : 'Experimentos cortos, con pistas.';
+}
+$('advanced').onchange = renderMode;
+renderMode();
+$('start-form').onsubmit = (e) => {
+  e.preventDefault();
+  localStorage.setItem(MODE_KEY, modality);
+  $('start').hidden = true;
+  campus?.reset(modality);
+  void openCampus();
+};
 for (const node of $('pad').querySelectorAll('button')) {
   const go = node.dataset.go as Direction;
   const lift = () => { campus?.lift(go); node.classList.remove('on'); };
@@ -168,7 +205,7 @@ for (const node of $('pad').querySelectorAll('button')) {
   node.oncontextmenu = (e) => e.preventDefault();
 }
 $('walk').onclick = () => void openCampus();
-$('direct').onclick = () => $('list-title').scrollIntoView({ behavior: 'smooth' });
+$('to-start').onclick = openStart;
 
 const EXAMPLES: [number, string][] = [
   [0.8, 'ácido de batería'], [1.7, 'jugo gástrico'], [2.5, 'gaseosa cola'], [4.2, 'jugo de tomate'],
@@ -178,7 +215,10 @@ const EXAMPLES: [number, string][] = [
 
 let demo: Demo | null = null;
 
+let demoReady = false;
 function setupDemo(): void {
+  if (demoReady) return demo?.wake();
+  demoReady = true;
   const range = $<HTMLInputElement>('demo-range');
   const update = () => {
     const pH = Number(range.value);
@@ -839,5 +879,3 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) void
 if (import.meta.env.DEV) {
   Object.assign(window, { illari: { level: () => level, sorting: () => sorting, mix: onBench, where: (id: string) => lab?.screenPosition(id), campus: () => campus } });
 }
-setupDemo();
-renderHome();

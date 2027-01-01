@@ -12,6 +12,8 @@ export interface Experiment {
   mode: Mode;
   /** Cuál de los ejercicios cortos es; sin esto, la mesa tiene la práctica entera. */
   item?: string;
+  /** Es la misma práctica en las dos modalidades. */
+  always?: boolean;
 }
 
 export interface Laboratory {
@@ -57,12 +59,22 @@ export const LABS: Laboratory[] = [
   },
   {
     id: 'acidos', title: 'Ácidos y bases', short: 'Ácidos y bases', about: 'Predice si una sustancia es ácida, neutra o básica y compruébalo.',
-    experiments: [{ name: 'Indicador universal', about: 'Seis sustancias y un indicador de color.', mode: 'basico' }],
+    experiments: [{ name: 'Indicador universal', about: 'Seis sustancias y un indicador de color.', mode: 'basico', always: true }],
   },
   { title: 'Concentraciones', short: 'Concentraciones', about: 'Prepara soluciones y calcula su molaridad al diluirlas.', experiments: [] },
   { title: 'Titulación', short: 'Titulación', about: 'Mide la concentración de un ácido con una base.', experiments: [] },
   { title: 'Equilibrio ácido-base', short: 'Equilibrio', about: 'Trabaja con Ka, pKa y soluciones amortiguadoras.', experiments: [] },
 ];
+
+/** Los experimentos de un laboratorio en esa modalidad, por su posición en la lista completa. */
+export const tables = ({ experiments }: Laboratory, mode: Mode): number[] =>
+  experiments.flatMap((e, i) => (e.always || e.mode === mode ? [i] : []));
+
+/** Número con el que se muestra un experimento. */
+export const numberOf = (lab: number, experiment: number): number => {
+  const { mode } = LABS[lab].experiments[experiment];
+  return tables(LABS[lab], mode).indexOf(experiment) + 1;
+};
 
 // ---------- Avance ----------
 
@@ -82,8 +94,9 @@ export function isDone(lab: number, experiment: number): boolean {
 export function markDone(lab: number, experiment: number): void { localStorage.setItem(key(LABS[lab].id!, experiment), '1'); }
 
 /** «Hiciste 2 de 4 experimentos.»; vacío si ninguno. */
-export function progressText(lab: number): string {
-  const total = LABS[lab].experiments.length;
-  const done = LABS[lab].experiments.filter((_, i) => isDone(lab, i)).length;
+export function progressText(lab: number, mode: Mode): string {
+  const all = tables(LABS[lab], mode);
+  const total = all.length;
+  const done = all.filter((i) => isDone(lab, i)).length;
   return !done ? '' : done === total ? 'Completado.' : `Hiciste ${done} de ${total} experimentos.`;
 }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { classify, formatScientific, hydrogenConcentration, indicatorColorName, pHFromHydrogen, universalIndicator, type Category } from '../src/chemistry';
 import { GestureReader, videoToScreen, wrapAngle, type Point } from '../src/gestures';
 import { CHALLENGE, DROPS, hintText, Level1, MAX_HINTS, SUBSTANCES, TARGET_ML } from '../src/level1';
-import { LABS } from '../src/course';
+import { LABS, tables } from '../src/course';
 import { type Direction, type Spot, World } from '../src/world';
 import { COOL_S, GASES, GasRun, type GasToolId } from '../src/gas';
 import { DROPS as TUBE_DROPS, type InstrumentId, Precipitation, REACTIONS } from '../src/precipitation';
@@ -661,7 +661,7 @@ describe('recorrido', () => {
       if (world.focus) found.add(JSON.stringify(world.focus.action));
       if (world.crossing) { exits.add(world.crossing); continue; }
       const { w, h } = world.scene;
-      expect([at.x > 0, at.y > 0, at.x < w, at.y < h]).toEqual([true, true, true, true]);
+      if (at.x <= 0 || at.y <= 0 || at.x >= w || at.y >= h) throw new Error(`Se sale de ${world.scene.id}`);
       for (const direction of DIRECTIONS) {
         world.at = at;
         for (let i = 0; i < 3; i++) world.walk(direction, 0.016);
@@ -672,11 +672,14 @@ describe('recorrido', () => {
   };
 
   it('desde cada entrada se llega a todas las puertas, mesas y salidas', () => {
-    const world = new World(LABS);
+    for (const mode of ['basico', 'avanzado'] as const) {
+    const world = new World(LABS, mode);
+    world.ready = true;
     expect(world.scene.id).toBe('espera');
     for (const scene of [...world.scenes.values()]) {
       for (const from of Object.values(scene.arrive) as Spot[]) {
         world.scene = scene;
+        world.cars = [];
         world.at = from;
         expect([scene.id, world.crossing]).toEqual([scene.id, null]);
         const { found, exits } = explore(world, from);
@@ -685,9 +688,46 @@ describe('recorrido', () => {
         expect([...exits].sort()).toEqual(actions.flatMap(({ action }) => (action!.type === 'ir' ? [action!.to] : [])).sort());
       }
     }
+    }
+  }, 20_000);
+  it('sin equipo de protección los laboratorios no abren', () => {
+    const world = new World(LABS, 'basico');
+    world.go('quimica');
+    const inside = world.scenes.get('quimica')!.arrive.lab0!;
+    const cross = () => { world.at = { ...inside }; for (let i = 0; i < 60 && !world.crossing; i++) world.walk('arriba', 0.016); return world.crossing; };
+    expect(cross()).toBeNull();
+    expect(world.focus?.action).toEqual({ type: 'ir', to: 'lab0' });
+    world.ready = true;
+    expect(cross()).toBe('lab0');
+  });
+  it('las personas caminan sin atravesar paredes ni muebles, y los autos frenan', () => {
+    for (const id of ['espera', 'quimica'] as const) {
+      const world = new World(LABS, 'basico');
+      world.scene = world.scenes.get(id)!;
+      world.cars = [];
+      const walkers = world.scene.people.filter((p) => p.route.length > 1);
+      const arrived = new Map(walkers.map((p) => [p, new Set<number>()]));
+      for (let t = 0; t < 140; t += 0.05) {
+        world.tick(0.05);
+        for (const one of walkers) {
+          const inWall = world.scene.solids.some((s) => one.at.x + 4 > s.x && one.at.x - 4 < s.x + s.w && one.at.y > s.y && one.at.y - 3 < s.y + s.h);
+          expect([id, one.says, Math.round(one.at.x / 16), Math.round(one.at.y / 16), inWall]).toEqual([id, one.says, expect.anything(), expect.anything(), false]);
+          one.route.forEach((r, i) => { if (r === one.at) arrived.get(one)!.add(i); });
+        }
+      }
+      for (const [one, seen] of arrived) expect([one.says, seen.size]).toEqual([one.says, one.route.length]);
+    }
+    const world = new World(LABS, 'basico');
+    world.at = { x: world.scene.w / 2, y: world.cars[0].y + 8 };
+    for (let t = 0; t < 30; t += 0.05) {
+      world.tick(0.05);
+      for (const car of world.cars) expect(world.at.x > car.x - 4 && world.at.x < car.x + car.w + 4 && world.at.y > car.y && world.at.y < car.y + car.h).toBe(false);
+    }
+    expect(world.cars.some((car) => car.stopped)).toBe(true);
   });
   it('se aparece libre, y al salir se vuelve a la puerta por la que se entró', () => {
-    const world = new World(LABS);
+    const world = new World(LABS, 'basico');
+    world.ready = true;
     for (const to of ['quimica', 'lab0', 'quimica', 'lab4', 'quimica', 'espera'] as const) {
       const from = world.scene.id;
       world.go(to);
@@ -698,10 +738,13 @@ describe('recorrido', () => {
     }
   });
   it('cada laboratorio abierto tiene una mesa por experimento', () => {
-    const { scenes } = new World(LABS);
-    LABS.forEach(({ id, experiments }, lab) => {
-      const tables = scenes.get(`lab${lab}`)?.things.filter((t) => t.kind === 'mesa') ?? [];
-      expect(tables.map((t) => t.label![0])).toEqual(id ? experiments.map((_, i) => `Experimento ${i + 1}`) : []);
-    });
+    for (const mode of ['basico', 'avanzado'] as const) {
+      const { scenes } = new World(LABS, mode);
+      LABS.forEach((lab, i) => {
+        const placed = scenes.get(`lab${i}`)?.things.filter((t) => t.kind === 'mesa') ?? [];
+        expect(placed.map((t) => t.label![0])).toEqual(tables(lab, mode).map((_, n) => `Experimento ${n + 1}`));
+        if (lab.id) expect(placed.length).toBeGreaterThan(0);
+      });
+    }
   });
 });

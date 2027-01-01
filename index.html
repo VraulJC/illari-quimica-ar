@@ -17,39 +17,52 @@
       <symbol id="i-ayuda" viewBox="0 0 256 256"><path d="M144,180a16,16,0,1,1-16-16A16,16,0,0,1,144,180Zm92-52A108,108,0,1,1,128,20,108.12,108.12,0,0,1,236,128Zm-24,0a84,84,0,1,0-84,84A84.09,84.09,0,0,0,212,128ZM128,64c-24.26,0-44,17.94-44,40v4a12,12,0,0,0,24,0v-4c0-8.82,9-16,20-16s20,7.18,20,16-9,16-20,16a12,12,0,0,0-12,12v8a12,12,0,0,0,23.73,2.56C158.31,137.88,172,122.37,172,104,172,81.94,152.26,64,128,64Z" /></symbol>
       <symbol id="i-girar" viewBox="0 0 256 256"><path d="M208,52H182.42L170,33.34A12,12,0,0,0,160,28H96a12,12,0,0,0-10,5.34L73.57,52H48A28,28,0,0,0,20,80V192a28,28,0,0,0,28,28H208a28,28,0,0,0,28-28V80A28,28,0,0,0,208,52Zm4,140a4,4,0,0,1-4,4H48a4,4,0,0,1-4-4V80a4,4,0,0,1,4-4H80a12,12,0,0,0,10-5.34L102.42,52h51.15L166,70.66A12,12,0,0,0,176,76h32a4,4,0,0,1,4,4Zm-32-92v20a12,12,0,0,1-12,12H148a12,12,0,0,1-7.76-21.14,28.07,28.07,0,0,0-29,2.73A12,12,0,0,1,96.79,94.4a52.28,52.28,0,0,1,61.14-.91A12,12,0,0,1,180,100Zm-18.41,52.8a12,12,0,0,1-2.38,16.8,51.71,51.71,0,0,1-31.13,10.34,52.3,52.3,0,0,1-30-9.44A12,12,0,0,1,76,164V144a12,12,0,0,1,12-12h20a12,12,0,0,1,7.76,21.14,28.07,28.07,0,0,0,29-2.73A12,12,0,0,1,161.59,152.8Z" /></symbol>
     </svg>
-    <main id="home">
-      <header>
+    <main id="start">
+      <form id="start-form">
         <h1><img src="logo.png" alt="Illari OpenLab" width="757" height="324" /></h1>
-        <p>Laboratorio de química en realidad aumentada</p>
+        <label id="switch">
+          <span>Básico</span>
+          <input id="advanced" type="checkbox" role="switch" aria-label="Avanzado" aria-describedby="mode-about" />
+          <span>Avanzado</span>
+        </label>
+        <p id="mode-about" aria-live="polite"></p>
+        <button type="submit" class="primary">Continuar</button>
+      </form>
+    </main>
+
+    <main id="home" hidden>
+      <header>
+        <button id="walk" type="button" class="primary">Volver al recorrido</button>
+        <button id="to-start" type="button">Inicio</button>
       </header>
+      <h2 id="list-title">Laboratorios de Química</h2>
+      <p id="list-mode"></p>
+      <ol id="labs"></ol>
       <section id="demo" aria-label="Escala de pH">
         <canvas id="demo-scene" aria-hidden="true"></canvas>
         <p id="demo-text"></p>
         <input id="demo-range" type="range" min="0" max="14" step="0.1" value="9" aria-label="pH" />
       </section>
-      <button id="walk" type="button" class="primary">Entrar a la sala de espera</button>
-      <button id="direct" type="button">Navegación convencional</button>
-      <h2 id="list-title">Laboratorios de Química</h2>
-      <ol id="labs"></ol>
     </main>
 
     <div id="campus" hidden>
-      <nav id="top" aria-label="Recorrido">
-        <button id="conventional" type="button" data-icon="lista">Navegación convencional</button>
-        <button id="go" type="button" data-icon="plano">Ir a</button>
-        <button id="dress" type="button" data-icon="avatar" aria-label="Mi avatar" title="Mi avatar"></button>
+      <nav id="top" aria-label="Menú">
+        <button id="cover" type="button" data-icon="casa"><span>Inicio</span></button>
+        <button id="conventional" type="button" data-icon="lista" aria-label="Navegación convencional" title="Navegación convencional"><span>Convencional</span></button>
+        <button id="go" type="button" data-icon="plano"><span>Ir a</span></button>
+        <button id="dress" type="button" data-icon="avatar" aria-label="Mi avatar"><span>Avatar</span></button>
       </nav>
       <canvas id="plan" role="img" aria-label="Recorrido visto desde arriba, con tu avatar"></canvas>
+      <div id="pad" role="group" aria-label="Mover">
+        <button type="button" data-go="arriba" data-icon="flecha" aria-label="Arriba"></button>
+        <button type="button" data-go="izquierda" data-icon="flecha" aria-label="Izquierda"></button>
+        <button type="button" data-go="abajo" data-icon="flecha" aria-label="Abajo"></button>
+        <button type="button" data-go="derecha" data-icon="flecha" aria-label="Derecha"></button>
+      </div>
       <section id="guide">
         <div id="where">
           <div id="room" aria-live="polite"></div>
           <button id="act" type="button" class="primary" data-icon="usar" hidden><span id="act-text"></span></button>
-        </div>
-        <div id="pad" role="group" aria-label="Mover">
-          <button type="button" data-go="arriba" data-icon="flecha" aria-label="Arriba"></button>
-          <button type="button" data-go="izquierda" data-icon="flecha" aria-label="Izquierda"></button>
-          <button type="button" data-go="abajo" data-icon="flecha" aria-label="Abajo"></button>
-          <button type="button" data-go="derecha" data-icon="flecha" aria-label="Derecha"></button>
         </div>
       </section>
     </div>

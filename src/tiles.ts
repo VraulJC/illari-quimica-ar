@@ -1,5 +1,5 @@
 import { Painter, shade } from './pixels';
-import { EDGE, type Scene, type Thing, TILE, WALL } from './world';
+import { EDGE, FRONT, type Room, type Scene, type Thing, TILE, WALL } from './world';
 
 export const INK = '#2a2140';
 const WOOD = '#b9793f';
@@ -10,19 +10,90 @@ const LEAF = '#4f9f54';
 // ---------- Suelo y paredes ----------
 
 interface Theme { floor: [string, string]; wall: string; band: string; cap: string }
-const THEMES: Record<Scene['floor'], Theme> = {
+const THEMES: Record<Room['floor'], Theme> = {
   madera: { floor: ['#d9a566', '#cf9858'], wall: '#f1dfba', band: '#3f8f94', cap: '#2f4f86' },
   losa: { floor: ['#c9dbe2', '#bcd0d9'], wall: '#9fd0d8', band: '#2f6fa8', cap: '#2f4f86' },
   laboratorio: { floor: ['#e8eef2', '#d3e2e8'], wall: '#cfe6dc', band: '#4b9a86', cap: '#2f4f86' },
 };
 
+/** Lo que el exterior sigue más allá del borde de la escena. */
+export const AROUND = 64;
+export const GRASS = '#86c46b';
+const GRASS_DARK = '#5f9f56';
+
+function drawOutside(p: Painter, inner: number, tall: number, place: NonNullable<Scene['outside']>): void {
+  const [w, h] = [inner + AROUND * 2, tall + AROUND * 2];
+  const paths = place.paths.map((r) => ({ ...r, x: r.w === inner ? 0 : r.x + AROUND, y: r.y + AROUND, w: r.w === inner ? w : r.w }));
+  const road = { x: 0, y: place.road.y + AROUND, w, h: place.road.h };
+  const crossings = place.crossings.map((x) => x + AROUND);
+  p.rect(0, 0, w, h, GRASS);
+  // Matas de pasto, siempre en el mismo sitio.
+  for (let i = 0; i < (w * h) / 190; i++) {
+    const x = (i * 97 + ((i * i) % 53)) % w;
+    const y = (i * 61 + ((i * 7) % 29)) % h;
+    p.rect(x, y, 1, 2, '#6fae5b').rect(x + 2, y, 1, 2, '#6fae5b').rect(x + 1, y + 1, 1, 2, i % 3 ? '#6fae5b' : '#a5d989');
+  }
+  for (const r of paths) {
+    p.rect(r.x, r.y, r.w, r.h, '#ddd5c2');
+    for (let x = Math.ceil(r.x / TILE) * TILE; x < r.x + r.w; x += TILE) p.rect(x, r.y, 1, r.h, '#c6bca6');
+    for (let y = r.y + TILE; y < r.y + r.h; y += TILE) p.rect(r.x, y, r.w, 1, '#c6bca6');
+    p.rect(r.x, r.y, r.w, 1, '#f1ebdd').rect(r.x, r.y + r.h - 1, r.w, 1, '#a89d87');
+  }
+  p.rect(road.x, road.y, road.w, road.h, '#5d6478').rect(road.x, road.y, road.w, 3, '#eee8da').rect(road.x, road.y + 3, road.w, 1, INK);
+  p.rect(road.x, road.y + road.h - 3, road.w, 3, '#eee8da').rect(road.x, road.y + road.h - 4, road.w, 1, INK);
+  for (let x = 4; x < w; x += 26) p.rect(x, road.y + road.h / 2 - 1, 14, 2, '#f6d76b');
+  for (let i = 0; i < w / 9; i++) p.rect((i * 43) % w, road.y + 7 + ((i * 17) % 52), 2, 1, '#6c7388');
+  for (const x of crossings) {
+    p.rect(x, road.y + 5, 2 * TILE, road.h - 10, '#5d6478');
+    for (let y = road.y + 7; y < road.y + road.h - 8; y += 9) p.rect(x, y, 2 * TILE, 5, '#f7f5ee');
+  }
+}
+
+/** Auto de costado, hacia la derecha. */
+export function carSprite(variant: number, right: boolean): HTMLCanvasElement {
+  const key = `auto${variant}${right}`;
+  let canvas = made.get(key);
+  if (canvas) return canvas;
+  const p = new Painter(46, 28);
+  const color = ['#d9503f', '#f4f6fa', '#3f7fd0', '#f2b632'][variant % 4];
+  const van = variant % 4 === 3;
+  const roof = van ? 3 : 4;
+  p.rect(van ? 3 : 10, roof, van ? 34 : 23, 10, color).rect(van ? 3 : 10, roof, van ? 34 : 23, 1, shade(color, -0.4));
+  p.rect(2, 12, 42, 10, color).rect(2, 12, 42, 1, shade(color, -0.35)).rect(2, 19, 42, 3, shade(color, 0.25));
+  const glass = '#9bd6ee';
+  if (van) for (const x of [6, 15, 24]) p.rect(x, 6, 7, 6, INK).rect(x + 1, 7, 5, 4, glass);
+  else p.rect(12, 6, 9, 6, INK).rect(13, 7, 7, 5, glass).rect(22, 6, 9, 6, INK).rect(23, 7, 7, 5, glass);
+  if (van) p.rect(32, 6, 5, 7, INK).rect(33, 7, 4, 5, glass);
+  p.rect(21, 14, 3, 1, INK).rect(42, 14, 2, 3, '#fff3b0').rect(2, 14, 2, 3, '#b3261e');
+  for (const x of [7, 31]) p.rect(x, 18, 8, 8, INK).rect(x + 1, 17, 6, 10, INK).rect(x + 3, 20, 2, 4, '#cfd6e2').rect(x + 2, 21, 4, 2, '#cfd6e2');
+  p.outline(INK);
+  canvas = p.canvas;
+  if (!right) {
+    const turned = new Painter(p.w, p.h);
+    turned.ctx.scale(-1, 1);
+    turned.ctx.drawImage(canvas, -p.w, 0);
+    canvas = turned.canvas;
+  }
+  made.set(key, canvas);
+  return canvas;
+}
+
 /** Lo que no cambia de una escena: suelo, paredes y la sombra de las paredes. */
-export function drawGround({ w, h, floor, walls, things }: Scene): HTMLCanvasElement {
-  const p = new Painter(w, h);
+export function drawGround({ w, h, room, outside, walls, things }: Scene): HTMLCanvasElement {
+  const around = outside ? AROUND : 0;
+  const p = new Painter(w + around * 2, h + around * 2);
+  const { floor } = room;
+  if (outside) drawOutside(p, w, h, outside);
+  p.ctx.translate(around, around);
   const { floor: [a, b], wall, band, cap } = THEMES[floor];
-  for (let y = 0; y < h; y += TILE) {
-    for (let x = 0; x < w; x += TILE) {
-      const odd = (x / TILE + y / TILE) % 2;
+  // Fuera de la sala no se pinta su suelo.
+  p.ctx.save();
+  p.ctx.beginPath();
+  p.ctx.rect(room.x, room.y, room.w, room.h);
+  p.ctx.clip();
+  for (let y = room.y; y < room.y + room.h; y += TILE) {
+    for (let x = room.x; x < room.x + room.w; x += TILE) {
+      const odd = Math.round((x - room.x) / TILE + (y - room.y) / TILE) % 2;
       if (floor === 'madera') {
         p.rect(x, y, TILE, TILE, a);
         for (const line of [0, 8]) {
@@ -37,6 +108,7 @@ export function drawGround({ w, h, floor, walls, things }: Scene): HTMLCanvasEle
       }
     }
   }
+  p.ctx.restore();
   // Sombra que la pared deja en el suelo.
   for (const r of walls) p.rect(r.x, r.y + r.h, r.w, 4, shade(b, 0.3)).rect(r.x, r.y + r.h + 4, r.w, 1, shade(b, 0.16));
   for (const r of walls) {
@@ -48,9 +120,25 @@ export function drawGround({ w, h, floor, walls, things }: Scene): HTMLCanvasEle
     if (r.x > 0) p.rect(r.x, r.y, 1, r.h, INK);
     if (r.x + r.w < w) p.rect(r.x + r.w - 1, r.y, 1, r.h, INK);
   }
-  // Bordes.
-  p.rect(0, 0, EDGE, h, cap).rect(EDGE - 1, 0, 1, h, INK).rect(w - EDGE, 0, EDGE, h, cap).rect(w - EDGE, 0, 1, h, INK);
-  p.rect(0, h - EDGE, w, EDGE, cap).rect(EDGE - 1, h - EDGE, w - 2 * EDGE + 2, 1, INK);
+  // Bordes y, si se ve desde afuera, la fachada.
+  const bottom = room.y + room.h;
+  p.rect(room.x, room.y, EDGE, room.h, cap).rect(room.x + EDGE - 1, room.y, 1, room.h, INK).rect(room.x + room.w - EDGE, room.y, EDGE, room.h, cap).rect(room.x + room.w - EDGE, room.y, 1, room.h, INK);
+  let from = room.x;
+  for (const gap of [...room.gaps, { x: room.x + room.w, w: 0 }]) {
+    const long = gap.x - from;
+    p.rect(from, bottom - EDGE, long, EDGE, cap).rect(from, bottom - EDGE, long, 1, INK);
+    if (outside) {
+      p.rect(from, bottom, long, FRONT, '#d98b5f').rect(from, bottom, long, 1, INK).rect(from, bottom + FRONT - 3, long, 3, '#8f5a4a').rect(from, bottom + FRONT, long, 3, 'rgb(38 28 78 / .25)');
+      for (let y = 1; y < FRONT - 3; y += 4) for (let x = from + (y % 8 === 1 ? 2 : 7); x < gap.x - 4; x += 10) p.rect(x, bottom + y + 1, 7, 2, '#e5a077');
+      for (let x = from + 14; x < gap.x - 30; x += 46) p.rect(x, bottom + 3, 20, 9, INK).rect(x + 1, bottom + 4, 18, 7, '#8fd0ee').rect(x + 3, bottom + 5, 5, 2, '#e6f7ff').rect(x + 9, bottom + 4, 1, 7, '#f4f6fa');
+      p.rect(from, bottom - EDGE, 1, FRONT + EDGE, INK).rect(gap.x - 1, bottom - EDGE, 1, FRONT + EDGE, INK);
+    }
+    if (gap.w && outside) {
+      p.rect(gap.x, bottom - EDGE, gap.w, FRONT + EDGE, '#cfc7b4');
+      p.block(gap.x + 4, bottom + 2, gap.w - 8, 10, '#3f8f94');
+    }
+    from = gap.x + gap.w;
+  }
   for (const thing of things) {
     if (thing.kind === 'salida') {
       p.rect(thing.x, h - EDGE, thing.w, EDGE, shade(b, 0.2)).rect(thing.x - 1, h - EDGE, 1, EDGE, INK).rect(thing.x + thing.w, h - EDGE, 1, EDGE, INK);
@@ -64,7 +152,9 @@ export function drawGround({ w, h, floor, walls, things }: Scene): HTMLCanvasEle
       for (let i = 0; i < 3; i++) for (let j = 0; j < 5; j++) p.rect(x + 13 + i * 18, y + 12 + j * 18, 3, 3, '#8cc3de');
     }
     // Sombra de los muebles: cae abajo a la derecha.
-    if (thing.solid && thing.kind !== 'valla') p.rect(thing.x + 2, thing.y + thing.h - 2, thing.w + 1, 4, shade(b, 0.3));
+    if (thing.kind === 'arbol') p.rect(thing.x + 5, thing.y + 2, 26, 6, GRASS_DARK).rect(thing.x + 8, thing.y + 1, 20, 8, GRASS_DARK);
+    else if (thing.kind === 'arbusto' || thing.kind === 'farol') p.rect(thing.x + 2, thing.y + thing.h - 2, thing.w, 3, 'rgb(38 28 78 / .25)');
+    else if (thing.solid && thing.kind !== 'valla') p.rect(thing.x + 2, thing.y + thing.h - 2, thing.w + 1, 4, shade(b, 0.3));
   }
   return p.canvas;
 }
@@ -255,6 +345,30 @@ function drawThing(thing: Thing, open: number): Painter | null {
       p.block(1, 21, w - 2, 9, '#eef2f6').rect(2, 29, w - 4, 1, '#b7c3d0').block(3, 30, w - 6, 12, '#4b78a8').rect(w / 2, 31, 1, 10, shade('#4b78a8', 0.3)).rect(w / 2 - 8, 34, 5, 1, '#dbe6f0').rect(w / 2 + 4, 34, 5, 1, '#dbe6f0');
       ON_TABLE[tableKey(variant)]?.(p, 1, 27);
       return p.outline(INK);
+    }
+    case 'arbol': {
+      const p = make(46);
+      const leaf = ['#4f9f54', '#6bab3f', '#e08f4a'][variant];
+      p.rect(13, 28, 6, 17, '#8a5a34').rect(13, 28, 2, 17, '#a8733f').rect(11, 43, 10, 2, '#6d4529');
+      for (const [x, y, w2, h2] of [[9, 2, 14, 30], [4, 7, 24, 22], [2, 11, 28, 14], [6, 4, 20, 27]] as const) p.rect(x, y, w2, h2, leaf);
+      for (const [x, y, w2, h2] of [[6, 25, 20, 5], [20, 20, 9, 5], [12, 29, 9, 3], [9, 17, 5, 2], [18, 12, 4, 2]] as const) p.rect(x, y, w2, h2, shade(leaf, 0.25));
+      for (const [x, y, w2, h2] of [[9, 4, 8, 3], [5, 9, 6, 4], [14, 9, 4, 2], [7, 15, 3, 2], [21, 8, 4, 2]] as const) p.rect(x, y, w2, h2, shade(leaf, -0.3));
+      return p.outline(INK);
+    }
+    case 'arbusto': {
+      const p = make(17);
+      p.rect(2, 6, w - 4, 9, LEAF).rect(5, 3, w - 11, 12, LEAF).rect(1, 9, w - 2, 5, LEAF).rect(6, 4, 6, 2, shade(LEAF, -0.3)).rect(3, 8, 3, 2, shade(LEAF, -0.3)).rect(4, 13, w - 7, 2, shade(LEAF, 0.3)).rect(14, 8, 2, 2, '#f2f0e4').rect(9, 10, 2, 2, '#f2f0e4');
+      return p.outline(INK);
+    }
+    case 'flores': {
+      const p = make(11);
+      const petal = ['#e85f7c', '#f6c62f', '#9a6bd0'][variant];
+      for (const [x, y] of [[2, 2], [9, 0], [15, 3], [6, 5]]) p.rect(x + 1, y + 2, 1, 4, '#3f8546').rect(x, y, 3, 3, petal).rect(x + 1, y + 1, 1, 1, '#fff6df');
+      return p;
+    }
+    case 'farol': {
+      const p = make(40);
+      return p.rect(3, 9, 2, 29, '#4a5568').rect(1, 36, 6, 2, '#4a5568').rect(1, 2, 6, 7, '#fff0a8').rect(1, 1, 6, 2, '#4a5568').outline(INK);
     }
     default: return null;
   }
