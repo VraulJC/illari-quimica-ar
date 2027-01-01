@@ -314,6 +314,9 @@ export class Beaker {
     this.uniforms.uDye.value.copy(dye);
   }
 
+  /** Altura del mundo por encima de la cual no se dibuja líquido: mantiene horizontal el nivel al inclinar el vaso. */
+  clip(level: number | null): void { this.uniforms.uLevel.value = level ?? 1e3; }
+
   disturb(amount: number): void { this.ripple = Math.min(1, Math.max(this.ripple, amount)); }
 
   addDye(): void { this.plume = 1; }
@@ -447,9 +450,10 @@ export class Bottle {
   }
 
   /** La superficie del contenido queda horizontal aunque el frasco se incline. */
-  update(): void {
-    const tilt = Math.min(1, Math.abs(this.group.rotation.z) / 1.6);
-    this.uniforms.uLevel.value = this.group.position.y + (0.13 - 0.1 * tilt) * this.group.scale.y;
+  update(angle = this.group.rotation.z): void {
+    const tilt = Math.min(1, Math.abs(angle) / 1.6);
+    this.uniforms.uLevel.value = this.group.getWorldPosition(new THREE.Vector3()).y
+      + (0.13 - 0.1 * tilt) * this.group.getWorldScale(new THREE.Vector3()).y;
   }
 
   /** Dibuja el frasco por encima de los demás mientras está en la mano. */

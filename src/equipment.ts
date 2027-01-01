@@ -249,6 +249,33 @@ const BUILDERS: Record<string, () => Equipment> = {
     };
   },
 
+  estufa: () => {
+    const shell = new THREE.MeshStandardMaterial({ color: 0xd9dce0, metalness: 0.25, roughness: 0.45 });
+    const dark = new THREE.MeshStandardMaterial({ color: 0x2b2d33, roughness: 0.5 });
+    const display = paint(256, 96, (ctx) => {
+      ctx.fillStyle = '#16080a';
+      ctx.fillRect(0, 0, 256, 96);
+      ctx.fillStyle = '#ff6a4d';
+      ctx.font = `700 76px ${FONT}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('90 °C', 128, 52);
+    });
+    const glow = solid(new THREE.BoxGeometry(0.72, 0.5, 0.02), new THREE.MeshStandardMaterial({ color: 0x241a18, emissive: 0xff7a2a, emissiveIntensity: 0, roughness: 0.12 }), -0.08, 0.58, 0.36);
+    glow.name = 'ventana';
+    const screen = mesh(new THREE.PlaneGeometry(0.4, 0.15), new THREE.MeshBasicMaterial({ map: display, toneMapped: false }), 4);
+    screen.position.set(-0.2, 0.15, 0.356);
+    return {
+      object: group(
+        solid(new THREE.BoxGeometry(1.16, 0.96, 0.7), shell, 0, 0.5), solid(new THREE.BoxGeometry(0.86, 0.64, 0.02), dark, -0.08, 0.58, 0.352),
+        glow, screen, solid(new THREE.BoxGeometry(0.04, 0.4, 0.06), dark, 0.45, 0.58, 0.38),
+        solid(new THREE.CylinderGeometry(0.06, 0.06, 0.05, 24).rotateX(Math.PI / 2), dark, 0.25, 0.15, 0.37),
+        solid(new THREE.BoxGeometry(1.06, 0.03, 0.6), dark, 0, 0.005),
+      ),
+      width: 1.16, height: 0.98,
+    };
+  },
+
   mechero: () => {
     const metal = steel();
     const gold = brass();

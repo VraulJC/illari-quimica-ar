@@ -9,6 +9,8 @@ import type { HandTracker } from './hands';
 import type { WebGLRenderer } from 'three';
 import type { Stage } from './stage';
 import { CHALLENGE, hintText, Level1, MAX_HINTS, SUBSTANCES } from './level1';
+import { Mixture } from './mixture';
+import { talkMixture, type Talk } from './mixture-talk';
 import { MATERIALS, type Mode, QUESTION, ROUNDS, Sorting } from './materials';
 
 registerSW({ immediate: true });
@@ -29,11 +31,12 @@ const button = (text: string, onClick: (e: MouseEvent) => void, className = '') 
 
 // ---------- Inicio ----------
 
-type ActivityId = 'materiales' | 'acidos';
-const DONE_KEYS: Record<ActivityId, string> = { materiales: 'illari.materiales', acidos: 'illari.nivel1' };
-const ADVANCED_KEY = 'illari.materiales.avanzado';
+type ActivityId = 'materiales' | 'mezcla' | 'acidos';
+const DONE_KEYS: Record<ActivityId, string> = { materiales: 'illari.materiales', mezcla: 'illari.mezcla', acidos: 'illari.nivel1' };
+const advancedKey = (id: ActivityId) => `${DONE_KEYS[id]}.avanzado`;
 const LEVELS: { title: string; about: string; id?: ActivityId }[] = [
   { id: 'materiales', title: 'Materiales de laboratorio', about: 'Ordena un estante: lleva cada material a su nombre y descubre para qué sirve.' },
+  { id: 'mezcla', title: 'Separación de una mezcla', about: 'Separa sal, caliza y arena, pesa lo que obtienes y calcula la composición de la muestra.' },
   { id: 'acidos', title: 'Ácidos y bases', about: 'Predice si seis sustancias son ácidas, neutras o básicas y compruébalo con un indicador.' },
   { title: 'Concentraciones', about: 'Prepara soluciones y calcula su molaridad al diluirlas.' },
   { title: 'Estequiometría', about: 'Encuentra el reactivo limitante y realiza una titulación.' },
@@ -46,9 +49,9 @@ function renderHome(): void {
       const li = el('li');
       li.append(el('h2', `Nivel ${i + 1}: ${title}`), el('p', id ? about : `${about} En preparación.`));
       const done = id && localStorage.getItem(DONE_KEYS[id]) !== null;
-      const advanced = id === 'materiales' && localStorage.getItem(ADVANCED_KEY) !== null;
+      const advanced = id && id !== 'acidos' && localStorage.getItem(advancedKey(id)) !== null;
       if (done || advanced) {
-        const where = id !== 'materiales' ? '' : done && advanced ? ' en básico y avanzado' : advanced ? ' en avanzado' : ' en básico';
+        const where = id === 'acidos' ? '' : done && advanced ? ' en básico y avanzado' : advanced ? ' en avanzado' : ' en básico';
         li.append(el('p', `Completado${where}. Puedes repetirlo cuando quieras.`));
       }
       if (id) {
@@ -71,7 +74,7 @@ let pending: { id: ActivityId; withHands: boolean } | null = null;
 
 /** Las actividades con reporte piden antes el nombre. */
 function begin(id: ActivityId, withHands: boolean): void {
-  if (id !== 'materiales') return void enter(id, withHands);
+  if (id === 'acidos') return void enter(id, withHands);
   pending = { id, withHands };
   const input = $<HTMLInputElement>('student');
   input.value = student;
@@ -115,6 +118,17 @@ function setupDemo(): void {
 let activity: ActivityId = 'materiales';
 let level = new Level1();
 let sorting = new Sorting();
+let mixture = new Mixture();
+/** Práctica en curso, de las que tienen dificultad y reporte. */
+const practice = () => (activity === 'mezcla' ? mixture : sorting);
+
+function restart(): void {
+  sorting = new Sorting(mode);
+  mixture = new Mixture(mode);
+  report = null;
+  confirming = false;
+}
+
 let renderer: WebGLRenderer | null = null;
 const stages: Partial<Record<ActivityId, Stage>> = {};
 /** Escena en uso. */
@@ -145,6 +159,10 @@ async function loadStage(id: ActivityId): Promise<Stage> {
     const { Lab } = await import('./lab');
     return (stages[id] ??= new Lab(renderer, () => level));
   }
+  if (id === 'mezcla') {
+    const { MixLab } = await import('./mixlab');
+    return (stages[id] ??= new MixLab(renderer, () => mixture));
+  }
   const { Storeroom } = await import('./storeroom');
   return (stages[id] ??= new Storeroom(renderer, () => sorting));
 }
@@ -153,9 +171,7 @@ async function enter(id: ActivityId, withHands: boolean): Promise<void> {
   activity = id;
   lab = null;
   level = new Level1();
-  sorting = new Sorting(mode);
-  report = null;
-  confirming = false;
+  restart();
   $('lab').dataset.activity = id;
   notice = '';
   useHands = false;
@@ -250,8 +266,8 @@ function whyNot(id: string): string {
 }
 
 /** Cambia cuando el panel debe decir otra cosa. */
-const progress = () => (activity === 'acidos'
-  ? `${level.phase} ${level.current?.id}`
+const progress = () => (activity === 'acidos' ? `${level.phase} ${level.current?.id}`
+  : activity === 'mezcla' ? `${mixture.phase} ${mixture.busy?.tool} ${mixture.used.length} ${mixture.wrong.length}`
   : `${sorting.phase} ${sorting.round} ${[...sorting.placed]} ${sorting.totalMisses}`);
 let shownProgress = '';
 
@@ -300,13 +316,6 @@ const NAMES: [Category, string][] = [['acido', 'Ácido'], ['neutro', 'Neutro'], 
 const IN_TEXT: Record<Category, string> = { acido: 'ácido', neutro: 'neutro', base: 'base' };
 const capitalize = (text: string) => text[0].toUpperCase() + text.slice(1);
 
-interface Talk {
-  title: string;
-  body: string;
-  numbers?: string;
-  actions?: HTMLButtonElement[];
-}
-
 /** Ejecuta una acción del estudiante y actualiza el panel. */
 const act = (text: string, run: () => void, className = '') =>
   button(text, () => { run(); notice = ''; renderPanel(); }, className);
@@ -318,21 +327,36 @@ let confirming = false;
 
 const finishButton = () => act('Finalizar práctica', () => { confirming = true; }, 'half');
 
+function talkConfirm(): Talk {
+  return {
+    title: '¿Finalizar la práctica ahora?',
+    body: `${activity === 'materiales' ? `Ubicaste ${sorting.placed.size} de ${MATERIALS.length} materiales. ` : ''}El reporte indicará lo que quedó pendiente.`,
+    actions: [
+      act('Seguir', () => { confirming = false; }),
+      act('Finalizar', () => {
+        confirming = false;
+        practice().finish();
+        void makeReport().catch(console.error);
+      }, 'primary'),
+    ],
+  };
+}
+
+/** Se guarda el avance y se prepara el PDF: el menú de compartir debe abrirse enseguida del toque. */
+function complete(): void {
+  localStorage.setItem(mode === 'avanzado' ? advancedKey(activity) : DONE_KEYS[activity], '1');
+  void makeReport().catch(console.error);
+}
+
+const closing = () => [
+  ...(canSend() ? [button('Enviar reporte', (e) => void deliver(e, send), 'primary wide')] : []),
+  button(canSend() ? 'Descargar' : 'Descargar PDF', (e) => void deliver(e, async (file) => (await import('./report')).download(file)),
+    canSend() ? '' : 'primary wide'),
+  act('Repetir', restart),
+  button('Inicio', exit),
+];
+
 function talkSorting(): Talk {
-  if (confirming) {
-    return {
-      title: '¿Finalizar la práctica ahora?',
-      body: `Ubicaste ${sorting.placed.size} de ${MATERIALS.length} materiales. El reporte indicará lo que quedó pendiente.`,
-      actions: [
-        act('Seguir', () => { confirming = false; }),
-        act('Finalizar', () => {
-          confirming = false;
-          sorting.finish();
-          void makeReport().catch(console.error);
-        }, 'primary'),
-      ],
-    };
-  }
   const { phase, last, round } = sorting;
   const advanced = sorting.mode === 'avanzado';
   if (advanced && (phase === 'ordenar' || phase === 'ordenado')) return talkAdvanced();
@@ -367,10 +391,7 @@ function talkSorting(): Talk {
       body: sorting.wrongOptions.at(-1)?.feedback ?? (advanced ? 'Pregunta final. Tienes un solo intento.' : 'Pregunta final. Piensa en cuál mide con más exactitud.'),
       actions: [...QUESTION.options.map((option) => act(option.text, () => {
         sorting.answer(option);
-        if (sorting.phase !== 'completo') return;
-        localStorage.setItem(advanced ? ADVANCED_KEY : DONE_KEYS.materiales, '1');
-        // Se prepara antes: el menú de compartir debe abrirse enseguida del toque.
-        void makeReport().catch(console.error);
+        if (sorting.complete) complete();
       }, 'primary')), finishButton()],
     };
   }
@@ -380,13 +401,7 @@ function talkSorting(): Talk {
       : `${student}, ubicaste ${sorting.placed.size} de ${MATERIALS.length} materiales`,
     body: `${sorting.complete ? `${advanced && sorting.wrongOptions.length ? 'La respuesta era: fiola. ' : ''}${QUESTION.options.find((o) => o.correct)!.feedback}` : 'Práctica sin completar.'} ${
       canSend() ? 'Envía tu reporte a tu profesor o profesora.' : 'Descarga tu reporte para enviarlo a tu profesor o profesora.'}`,
-    actions: [
-      ...(canSend() ? [button('Enviar reporte', (e) => void deliver(e, send), 'primary wide')] : []),
-      button(canSend() ? 'Descargar' : 'Descargar PDF', (e) => void deliver(e, async (file) => (await import('./report')).download(file)),
-        canSend() ? '' : 'primary wide'),
-      act('Repetir', () => { sorting = new Sorting(mode); report = null; }),
-      button('Inicio', exit),
-    ],
+    actions: closing(),
   };
 }
 
@@ -419,7 +434,7 @@ function talkAdvanced(): Talk {
 let report: Promise<File> | null = null;
 
 function makeReport(): Promise<File> {
-  report ??= import('./report').then(({ reportFile }) => reportFile(sorting, student));
+  report ??= import('./report').then(({ reportFile }) => reportFile(practice(), student));
   // Si falla, el siguiente toque lo intenta de nuevo.
   report.catch(() => { report = null; });
   return report;
@@ -430,7 +445,7 @@ const canSend = () => navigator.canShare?.({ files: [new File([''], 'reporte.pdf
 /** Abre el menú de compartir del teléfono. */
 async function send(file: File): Promise<void> {
   try {
-    await navigator.share({ files: [file], title: `Reporte de ${student}: Materiales de laboratorio` });
+    await navigator.share({ files: [file], title: `Reporte de ${student}: ${LEVELS.find((l) => l.id === activity)!.title}` });
   } catch (error) {
     // Cerrar el menú sin elegir una app no es un fallo.
     if (!(error instanceof DOMException && error.name === 'AbortError')) throw error;
@@ -449,10 +464,12 @@ async function deliver(event: MouseEvent, how: (file: File) => Promise<void>): P
   }
   source.disabled = false;
   notice = failed ? `No se pudo entregar el reporte. Inténtalo otra vez${canSend() ? ' o descárgalo' : ''}.` : '';
-  if (running && sorting.phase === 'completo') renderPanel();
+  if (running && practice().phase === 'completo') renderPanel();
 }
 
 function talk(): Talk {
+  if (activity !== 'acidos' && confirming) return talkConfirm();
+  if (activity === 'mezcla') return talkMixture(mixture, { useHands, student, act, finishButton, closing, onComplete: complete });
   if (activity === 'materiales') return talkSorting();
   const { current, phase } = level;
   const count = level.tested.length;
@@ -595,7 +612,7 @@ addEventListener('resize', layout);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) void keepAwake(); });
 
 if (import.meta.env.DEV) {
-  Object.assign(window, { illari: { level: () => level, sorting: () => sorting, where: (id: string) => lab?.screenPosition(id) } });
+  Object.assign(window, { illari: { level: () => level, sorting: () => sorting, mix: () => mixture, where: (id: string) => lab?.screenPosition(id) } });
 }
 setupDemo();
 renderHome();

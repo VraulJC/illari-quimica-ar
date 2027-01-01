@@ -5,10 +5,11 @@ App web para Android que enseña química básica. El laboratorio 3D aparece sob
 ## Niveles
 
 1. **Materiales de laboratorio**: listo. Se ordenan 12 materiales llevándolos a su nombre. En básico se corrige en el momento; en avanzado los errores quedan puestos hasta entregar. Se pide un nombre o pseudónimo al empezar y al final se envía o descarga un reporte en PDF con los aciertos y errores. Se puede finalizar antes de completarla.
-2. **Ácidos y bases** (secundaria, básico): listo.
-3. **Concentraciones** (secundaria, avanzado): pendiente.
-4. **Estequiometría** (preuniversitario): pendiente.
-5. **Equilibrio ácido-base** (universidad): pendiente.
+2. **Separación de una mezcla**: listo. Se separan sal, caliza y arena y se calcula la composición. En avanzado los errores de procedimiento alteran las masas.
+3. **Ácidos y bases** (secundaria, básico): listo.
+4. **Concentraciones** (secundaria, avanzado): pendiente.
+5. **Estequiometría** (preuniversitario): pendiente.
+6. **Equilibrio ácido-base** (universidad): pendiente.
 
 ## Cómo enseña
 
@@ -42,7 +43,11 @@ En un teléfono, la cámara solo funciona si la página se abre con `https`.
 - `src/materials.ts`: materiales y reglas de Materiales de laboratorio
 - `src/gestures.ts`: convierte los puntos de la mano en pinza y giro
 - `src/hands.ts`: cámara y MediaPipe
-- `src/report.ts`: reporte en PDF, creado en el propio dispositivo
+- `src/mixture.ts`: procedimiento, masas y cálculos de la separación
+- `src/mixture-talk.ts`: textos de esa práctica
+- `src/mixlab.ts`: escena de la separación
+- `src/report.ts`: reportes en PDF, creados en el propio dispositivo
+- `src/sheet.ts`: diseño de la hoja del reporte
 - `src/stage.ts`: cámara 3D y encuadre comunes a las escenas
 - `src/lab.ts`: escena de Ácidos y bases
 - `src/storeroom.ts`: escena de los dos estantes

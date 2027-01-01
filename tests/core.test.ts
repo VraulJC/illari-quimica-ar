@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { classify, formatScientific, hydrogenConcentration, indicatorColorName, pHFromHydrogen, universalIndicator, type Category } from '../src/chemistry';
 import { GestureReader, videoToScreen, wrapAngle, type Point } from '../src/gestures';
 import { CHALLENGE, DROPS, hintText, Level1, MAX_HINTS, SUBSTANCES, TARGET_ML } from '../src/level1';
-import { buildReport, formatDuration, reportName } from '../src/report';
+import { Mixture, STEPS, type ToolId } from '../src/mixture';
+import { buildReport, reportName } from '../src/report';
+import { formatDuration } from '../src/sheet';
 import { MATERIALS, QUESTION, ROUNDS, Sorting } from '../src/materials';
 
 describe('química', () => {
@@ -215,9 +217,74 @@ describe('materiales de laboratorio', () => {
     expect((await buildReport(s, 'Ana')).length).toBeGreaterThan(1000);
   });
   it('nombra el archivo con el estudiante y la fecha', () => {
-    expect(reportName('Ana Núñez 7', 'avanzado', new Date(2027, 2, 5))).toBe('materiales-avanzado-ana-nunez-7-2027-03-05.pdf');
+    expect(reportName('materiales', 'Ana Núñez 7', 'avanzado', new Date(2027, 2, 5))).toBe('materiales-avanzado-ana-nunez-7-2027-03-05.pdf');
   });
   it('escribe la duración', () => {
     expect([45_000, 192_000].map(formatDuration)).toEqual(['45 s', '3 min 12 s']);
+  });
+});
+
+describe('separación de una mezcla', () => {
+  const run = (mix: Mixture, tools: ToolId[]) => {
+    for (const tool of tools) { expect(mix.use(tool)).toBe(true); mix.tick(99); }
+    return mix;
+  };
+  const GOOD: ToolId[] = STEPS.map((s) => s.tool);
+  const answerAll = (mix: Mixture, correct = true) => {
+    while (mix.calculation) mix.answer(mix.calculation.options.find((o) => o.correct === correct)!);
+  };
+
+  it('bien hecha recupera la composición exacta, con cualquier muestra', () => {
+    for (let i = 0; i < 200; i++) {
+      const mix = run(new Mixture(i % 2 ? 'basico' : 'avanzado'), GOOD);
+      expect(mix.result).toEqual(mix.sample);
+      expect(mix.faults).toEqual([]);
+      for (const c of mix.calculations) {
+        expect(new Set(c.options.map((o) => o.text)).size).toBe(3);
+        expect(c.options.filter((o) => o.correct).length).toBe(1);
+      }
+    }
+  });
+  it('en básico rechaza lo que no toca, da la pista e ilumina tras dos errores', () => {
+    const mix = new Mixture('basico');
+    expect(mix.use('acido')).toBe(false);
+    expect(mix.message).toBe(STEPS[0].hint);
+    expect(mix.reveal).toBeNull();
+    mix.use('estufa');
+    expect(mix.reveal).toBe('piceta');
+    run(mix, ['piceta']);
+    expect(mix.reveal).toBeNull();
+  });
+  it('en avanzado cada error cambia las masas como en el laboratorio', () => {
+    const at = (tools: ToolId[]) => run(new Mixture('avanzado', () => 0.5), tools);
+    const unstirred = at(['piceta', 'embudo', 'mechero', 'acido', 'piceta', 'estufa']);
+    expect(unstirred.faults).toEqual(['agitar']);
+    expect(unstirred.result!.sal).toBeLessThan(unstirred.sample.sal);
+    const acidFirst = at(['piceta', 'acido', 'bagueta', 'embudo', 'mechero', 'piceta', 'estufa']);
+    expect(acidFirst.faults).toEqual(['acidoAntes']);
+    expect(acidFirst.result!.sal).toBeGreaterThan(acidFirst.sample.sal + acidFirst.sample.caliza);
+    expect(acidFirst.result!.arena).toBe(acidFirst.sample.arena);
+    const noAcid = at(['piceta', 'bagueta', 'embudo', 'mechero', 'piceta', 'estufa']);
+    expect(noAcid.faults).toEqual(['sinAcido']);
+    expect(noAcid.result!.caliza).toBe(0);
+    expect(at(['piceta', 'bagueta', 'embudo', 'piceta', 'mechero', 'acido', 'estufa']).faults).toEqual(['lavar']);
+  });
+  it('en avanzado rechaza lo que no tendría efecto', () => {
+    const mix = new Mixture('avanzado');
+    expect(['bagueta', 'embudo', 'mechero', 'estufa'].map((t) => mix.use(t as ToolId))).toEqual([false, false, false, false]);
+    run(mix, ['piceta', 'bagueta', 'embudo']);
+    expect([mix.use('estufa'), mix.use('bagueta'), mix.canGrab('embudo')]).toEqual([false, false, false]);
+  });
+  it('crea el reporte completo, con errores y a medias', async () => {
+    const good = run(new Mixture('basico'), GOOD);
+    answerAll(good);
+    expect([good.complete, good.rightCalculations]).toEqual([true, 3]);
+    const bad = run(new Mixture('avanzado'), ['acido', 'embudo', 'mechero', 'estufa']);
+    answerAll(bad, false);
+    expect([bad.complete, bad.rightCalculations, bad.faults.length]).toEqual([true, 0, 3]);
+    const half = run(new Mixture('avanzado'), ['piceta']);
+    half.use('piceta');
+    half.finish();
+    for (const mix of [good, bad, half]) expect((await buildReport(mix, 'Ana')).length).toBeGreaterThan(1000);
   });
 });
