@@ -1,4 +1,5 @@
-import { FAULTS, percent, PRODUCTS, STEPS, STORE_GOAL, TOOLS, TOTAL_STEPS, type Mixture, type ToolId } from './mixture';
+import type { Basics } from './basics';
+import { EXERCISES, FAULTS, grams, percent, STORE_GOAL, TOOLS, type Mixture, type ToolId } from './mixture';
 
 /** Lo que dice el panel. */
 export interface Talk {
@@ -31,7 +32,7 @@ const WORKING: Record<ToolId, [string, string]> = {
 };
 
 export function talkMixture(mix: Mixture, { useHands, student, act, finishButton, closing, onComplete }: Context): Talk {
-  const { mode, phase, active, step, message, refused, calculation } = mix;
+  const { mode, phase, active, step, message, refused, calculation, exercise, totalSteps } = mix;
   const advanced = mode === 'avanzado';
 
   if (phase === 'practica' && active) {
@@ -43,35 +44,33 @@ export function talkMixture(mix: Mixture, { useHands, student, act, finishButton
   }
   if (phase === 'practica') {
     const how = useHands ? 'Toma lo que necesites con la pinza y suéltalo sobre la mesa.' : 'Arrastra lo que necesites del estante a la mesa.';
-    const first = advanced
-      ? `Hay 3,00 g de sal, caliza y arena. Averigua cuánto hay de cada una. ${how}`
-      : `El vaso tiene 3,00 g de sal, caliza y arena. ${how}`;
+    const first = `${exercise?.start ?? 'Hay 3,00 g de sal, caliza y arena. Averigua cuánto hay de cada una.'} ${how}`;
     const actions = [finishButton()];
-    if (mix.sandG !== null) {
-      const left = mix.products.filter((p) => !mix.stored.has(p)).map((id) => PRODUCTS.find((p) => p.id === id)!.name.toLowerCase());
+    if (mix.weighed) {
+      const left = mix.products.filter((p) => !mix.stored.has(p)).map((id) => mix.productName(id).toLowerCase());
       if (!left.length) {
         return { title: 'Todo está guardado', body: 'Puedes cambiar algo de lugar antes de seguir.', actions: [act('Ir a los cálculos', () => mix.calculate(), 'primary wide'), finishButton()] };
       }
       return {
-        title: refused ? 'Ese no es su lugar' : advanced ? 'Guarda los productos en el estante vacío' : `${TOTAL_STEPS} de ${TOTAL_STEPS}. ${STORE_GOAL}`,
+        title: refused ? 'Ese no es su lugar' : advanced ? 'Guarda los productos en el estante vacío' : `${totalSteps} de ${totalSteps}. ${STORE_GOAL}`,
         body: refused ? message : `${message} Falta guardar: ${list(left)}.`.trim(),
         actions,
       };
     }
-    if (advanced) return { title: refused ? 'Eso no sirve ahora' : step ? '¿Qué sigue?' : 'Separa la mezcla a tu manera', body: message || first, actions };
-    if (refused && mix.misstored.length && message === PRODUCTS[0].hint) return { title: 'Ese no es su lugar', body: message, actions };
+    if (!exercise) return { title: refused ? 'Eso no sirve ahora' : step ? '¿Qué sigue?' : 'Separa la mezcla a tu manera', body: message || first, actions };
+    const { goal } = exercise.steps[step];
     if (refused && mix.unfinished) return { title: 'Falta terminar el paso anterior', body: message, actions };
     if (refused) {
-      return { title: `Prueba con otra cosa`, body: `${STEPS[step].goal}. ${message}${mix.reveal ? ' El nombre correcto está iluminado.' : ''}`, actions };
+      return { title: `Prueba con otra cosa`, body: `${goal}. ${message}${mix.reveal ? ' El nombre correcto está iluminado.' : ''}`, actions };
     }
-    return { title: `${step + 1} de ${TOTAL_STEPS}. ${STEPS[step].goal}`, body: message || first, actions };
+    return { title: `${step + 1} de ${totalSteps}. ${goal}`, body: message || first, actions };
   }
   if (calculation) {
     const index = mix.calculations.indexOf(calculation);
     const feedback = calculation.wrong.at(-1)?.feedback;
     return {
       title: calculation.question,
-      body: feedback ?? `Cálculo ${index + 1} de 3.${advanced ? ' Tienes un solo intento.' : ''}`,
+      body: feedback ?? (advanced ? `Cálculo ${index + 1} de 3. Tienes un solo intento.` : 'Último paso: un cálculo con lo que pesaste.'),
       numbers: calculation.data,
       actions: [
         ...calculation.options.map((option) => act(option.text, () => {
@@ -97,7 +96,44 @@ export function talkMixture(mix: Mixture, { useHands, student, act, finishButton
     body: faults.length
       ? `Según tus masas: ${line(result!)}. La muestra tenía: ${line(sample)}. Lo alteró: ${list(faults.map((f) => FAULTS[f].short))}.`
       : `La muestra tenía: ${line(sample)}.`,
-    numbers: `Cálculos ${advanced ? 'correctos' : 'al primer intento'}: ${mix.rightCalculations} de 3`,
+    numbers: `Cálculos correctos: ${mix.rightCalculations} de 3`,
     actions: closing(),
+  };
+}
+
+/** El nivel básico: elegir una separación, hacerla y seguir con otra. */
+export function talkBasics(basics: Basics, context: Context): Talk {
+  const { student, act, finishButton, closing, onComplete } = context;
+  const { current, left, done } = basics;
+  const total = EXERCISES.length;
+  if (basics.phase === 'completo') {
+    return {
+      title: basics.complete ? `${student}, hiciste las ${total} separaciones` : `${student}, terminaste ${done} de ${total} separaciones`,
+      body: basics.complete ? 'En avanzado las unirás para separar una mezcla de sal, caliza y arena.' : 'El reporte indica lo que faltó.',
+      actions: closing(),
+    };
+  }
+  if (basics.choosing) {
+    return {
+      title: done ? 'Elige otra separación' : 'Elige una separación',
+      body: done ? `Llevas ${done} de ${total}.` : 'Son cortas e independientes. Hazlas en el orden que quieras.',
+      actions: [
+        ...EXERCISES.filter((e) => left.includes(e.id)).map((e) => act(e.name, () => basics.choose(e.id), 'primary')),
+        finishButton(),
+      ],
+    };
+  }
+  // Terminar una separación no es terminar la práctica.
+  if (!current.complete) return talkMixture(current, { ...context, onComplete: () => {} });
+  const names = { sal: 'sal', caliza: 'caliza', arena: 'arena' };
+  const parts = (Object.keys(names) as (keyof typeof names)[]).filter((key) => current.sample[key]).map((key) => `${names[key]} ${grams(current.sample[key])}`);
+  return {
+    title: `${current.exercise!.name}: separación lista`,
+    body: current.exercise!.idea,
+    numbers: `Había: ${list(parts)}.`,
+    actions: [act(left.length ? 'Elegir otra separación' : 'Terminar', () => {
+      basics.next();
+      if (basics.complete) onComplete();
+    }, 'primary wide')],
   };
 }

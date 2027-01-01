@@ -164,6 +164,8 @@ export class MixLab extends Stage {
   /** Estante para los productos. */
   private readonly store = new THREE.Group();
   private readonly products: Product[] = [];
+  /** Nombre del lugar de la sal cuando se guarda disuelta. */
+  private readonly dissolvedPlate = buildPlate('Sal disuelta', PLATE.width, 0.32);
   private held: Held | null = null;
   /** Posición suavizada de la mano al agitar, y cuánto se está moviendo la mezcla. */
   private hand: THREE.Vector3 | null = null;
@@ -300,6 +302,9 @@ export class MixLab extends Stage {
       this.products.push({ id, plate, ...parts[id] });
     });
 
+    this.dissolvedPlate.position.copy(this.products[0].plate.position);
+    this.store.add(this.dissolvedPlate);
+
     this.bench.add(this.beaker.group, this.filterStand, this.tripod, this.flame);
     this.scene.add(this.rack, this.store, this.bench, this.bubbles.mesh, this.stream.mesh, this.droplet);
     this.droplet.visible = false;
@@ -330,6 +335,12 @@ export class MixLab extends Stage {
   /** Centro del recipiente sobre el que se trabaja, en x. */
   private get targetX(): number { return this.mix().station === 'vaso' ? 0 : FUNNEL_X; }
 
+  /** Qué producto lleva cada recipiente: el vaso del filtrado guarda la caliza disuelta o la sal disuelta. */
+  private carried({ id }: Product): ProductId | null {
+    if (!this.mix().saltDissolved) return id;
+    return id === 'caliza' ? 'sal' : id === 'sal' ? null : id;
+  }
+
   private slot(id: ProductId): THREE.Vector3 {
     return new THREE.Vector3((PRODUCTS.findIndex((p) => p.id === id) - 1) * COLUMN, STORE_ROW, 0.05).add(this.store.position);
   }
@@ -339,7 +350,7 @@ export class MixLab extends Stage {
     if (id === 'mesa') return new THREE.Vector3(this.targetX, 1, Z).add(this.bench.position);
     const [kind, name] = id.split('-');
     if (kind === 'lugar') return this.slot(name as ProductId).add(new THREE.Vector3(0, 0.25, 0));
-    const product = kind === 'producto' && this.products.find((p) => p.id === name);
+    const product = kind === 'producto' && this.products.find((p) => this.carried(p) === name);
     if (product) return this.middle(product);
     return this.tools.find((t) => t.id === id)?.object.position ?? null;
   }
@@ -363,12 +374,13 @@ export class MixLab extends Stage {
     };
     for (const tool of this.tools) if (mix.canGrab(tool.id) && near(tool.object.position)) found.tool = tool;
     for (const product of this.products) {
-      if (mix.canTake(product.id) && near(this.middle(product))) { found.product = product; found.tool = undefined; }
+      const id = this.carried(product);
+      if (id && mix.canTake(id) && near(this.middle(product))) { found.product = product; found.tool = undefined; }
     }
     if (!found.tool && !found.product) return null;
     this.held = { ...found, x, y, touch: roll === null, dwell: 0, judged: false };
     if (found.tool && mix.active === found.tool.id) mix.paused = true;
-    return found.tool?.id ?? `producto-${found.product!.id}`;
+    return found.tool?.id ?? `producto-${this.carried(found.product!)}`;
   }
 
   get holding(): boolean { return this.held !== null; }
@@ -391,7 +403,7 @@ export class MixLab extends Stage {
     if (held.product) {
       const p = this.toWorld(held.x, held.y, 0.05).sub(this.store.position);
       const column = Math.round(p.x / COLUMN) + 1;
-      if (p.y > -0.1 && p.y < STORE_HEIGHT + 0.1 && PRODUCTS[column]) mix.store(held.product.id, PRODUCTS[column].id);
+      if (p.y > -0.1 && p.y < STORE_HEIGHT + 0.1 && PRODUCTS[column]) mix.store(this.carried(held.product)!, PRODUCTS[column].id);
     } else if (held.tool) {
       const { id } = held.tool;
       if (PLACED.includes(id)) {
@@ -456,7 +468,7 @@ export class MixLab extends Stage {
     const y = inBeaker ? 1.2 * BEAKER_SCALE : FUNNEL_Y + FUNNEL_SIZE;
     switch (tool.id) {
       case 'embudo':
-        return active || !inBeaker ? on(FUNNEL_X, FUNNEL_Y + FUNNEL_SIZE / 2) : null;
+        return active || mix.hasFunnel ? on(FUNNEL_X, FUNNEL_Y + FUNNEL_SIZE / 2) : null;
       case 'mechero': return active ? on(CAPSULE.x, BURNER_SIZE / 2, 0, BURNER_SIZE) : null;
       case 'piceta': return active ? on(x + 0.45, y - 0.02, 0.12) : null;
       case 'acido': return active ? on(x + 0.56, y + 0.3, 1.78) : null;
@@ -472,6 +484,8 @@ export class MixLab extends Stage {
 
   update(dt: number): void {
     const mix = this.mix();
+    this.products[0].plate.visible = !mix.saltDissolved;
+    this.dissolvedPlate.visible = mix.saltDissolved;
     // Al empezar, todo aparece ya en su estante.
     const ease = mix === this.shown ? 1 - Math.exp(-dt * 9) : 1;
     this.shown = mix;
@@ -502,9 +516,10 @@ export class MixLab extends Stage {
       tool.plate.material.color.lerpColors(PLAIN, LIT, mix.reveal === tool.id || back ? 0.35 + 0.65 * pulse : 0);
     }
     for (const product of this.products) {
-      const { object, id } = product;
+      const { object } = product;
+      const id = this.carried(product);
       const held = this.held?.product === product ? this.held : null;
-      const slot = mix.stored.get(id);
+      const slot = id && mix.stored.get(id);
       let goal: THREE.Vector3;
       let scale = product.scale;
       if (held) {
@@ -519,7 +534,8 @@ export class MixLab extends Stage {
       object.scale.setScalar(object.scale.x + (scale - object.scale.x) * ease);
       bringForward(object, held !== null);
       const lost = held && mix.misstored.filter((m) => m.product === id).length >= 2;
-      product.plate.material.color.lerpColors(PLAIN, LIT, lost ? 0.35 + 0.65 * pulse : 0);
+      const plate = id === 'sal' && mix.saltDissolved ? this.dissolvedPlate : this.products.find((q) => q.id === id)?.plate;
+      plate?.material.color.lerpColors(PLAIN, LIT, lost ? 0.35 + 0.65 * pulse : 0);
     }
     this.updateBench(mix, dt);
     this.render(dt);
@@ -542,7 +558,7 @@ export class MixLab extends Stage {
     const saltLeft = lerp(1, 0.3, wet) * (1 - mix.stir);
     const limeLeft = 1 - Math.max(mix.acidMl, mix.paperAcidMl) / ACID_ML;
     const solids = sample.sal * saltLeft * (1 - mix.rinsed) + sample.caliza * limeLeft + sample.arena;
-    const tone = MIXED.clone().lerp(SAND, smoothstep(sample.arena / solids, 0.3, 1));
+    const tone = MIXED.clone().lerp(SAND, smoothstep(sample.arena / Math.max(solids, 0.01), 0.3, 1));
 
     // Vaso con la mezcla; al filtrar se inclina sobre el embudo.
     const pouring = filtering ? smoothstep(p, 0.35, 0.95) : 0;
@@ -580,15 +596,16 @@ export class MixLab extends Stage {
     // Filtración
     const filtered = !inBeaker;
     const shown = filtered || (filtering && p > 0.02);
-    this.filterStand.visible = this.collector.group.visible = shown;
+    this.filterStand.visible = mix.hasFunnel || (filtering && p > 0.02);
+    this.collector.group.visible = shown;
     this.residue.visible = filtered || pouring > 0.05;
     this.residue.material.color.copy(tone);
-    this.residue.visible &&= mix.sandG === null;
+    this.residue.visible &&= mix.sandG === null && solids > 0;
     const size = Math.cbrt((solids / 2.2) * (filtered ? 1 : pouring));
     this.residue.scale.setScalar(Math.max(0.001, size));
     // Al usar ácido o agua sobre el papel se recoge en otro vaso, para no ensuciar el filtrado.
     const waste = Math.min(45, mix.paperAcidMl + Math.max(mix.washMl, mix.rinsed * WATER_ML));
-    const collected = waste > 0 ? waste : filtered ? mix.solutionMl - 5 : mix.solutionMl * smoothstep(p, 0.45, 1);
+    const collected = waste > 0 ? waste : filtered ? mix.solutionMl - (mix.hasCapsule ? 5 : 0) : mix.solutionMl * smoothstep(p, 0.45, 1);
     this.collector.setLiquid(WATERY, CLEAR + 0.08, WATERY);
     this.collector.update(dt, shown ? collected / 50 : 0, 0);
     if (filtered) {
@@ -617,7 +634,7 @@ export class MixLab extends Stage {
 
     // Evaporación
     const dry = smoothstep(mix.heat, 0.15, 1);
-    this.tripod.visible = this.capsule.visible = filtered;
+    this.tripod.visible = this.capsule.visible = mix.hasCapsule;
     this.aliquot.visible = dry < 0.99;
     this.aliquot.scale.setScalar(lerp(1, 0.62, dry));
     this.aliquot.position.y = lerp(0.27, 0.12, dry);
@@ -629,7 +646,7 @@ export class MixLab extends Stage {
     const arena = this.products.find((product) => product.id === 'arena')!.object;
     arena.visible = mix.sandG !== null;
     this.heap.material.color.copy(tone);
-    this.heap.scale.setScalar(Math.cbrt(solids / 1.5));
+    this.heap.scale.setScalar(Math.cbrt(Math.max(solids, 0.01) / 1.5));
 
     const glow = using('estufa') ? 0.9 : 0;
     this.ovenGlow.emissiveIntensity += (glow - this.ovenGlow.emissiveIntensity) * (1 - Math.exp(-dt * 4));

@@ -1,10 +1,13 @@
 import { MATERIALS, MODE_NAMES, QUESTION, type Mode, Sorting } from './materials';
-import { FAULTS, grams, percent, type Mixture, STEPS, TOOLS, toolName, type Composition, PRODUCTS, STORE_GOAL, TOTAL_STEPS, type ProductId } from './mixture';
+import { FAULTS, grams, percent, Mixture, TOOLS, toolName, type Composition, EXERCISES, STORE_GOAL } from './mixture';
+import { Basics } from './basics';
 import { BAD, formatDate, formatDuration, GOOD, GREY, plural, Sheet, type Cell } from './sheet';
+
+type Practice = Sorting | Mixture | Basics;
 
 const BLANK = '______________________________';
 
-function opening(sheet: Sheet, practice: Sorting | Mixture, student: string, date: Date, unfinished: string): void {
+function opening(sheet: Sheet, practice: Practice, student: string, date: Date, unfinished: string): void {
   sheet.facts([
     ['Estudiante', sheet.clean(student) || BLANK],
     ['Fecha', formatDate(date)],
@@ -56,24 +59,62 @@ async function sortingReport(sorting: Sorting, student: string, date: Date, logo
   return sheet.save();
 }
 
-const productName = (id: ProductId) => PRODUCTS.find((p) => p.id === id)!.name;
+const wrongAt = (mix: Mixture, i: number) => mix.wrong.filter((w) => w.step === i).map((w) => toolName(w.tool)).join(', ');
 
-async function mixtureReport(mix: Mixture, student: string, date: Date, logo?: Uint8Array): Promise<Uint8Array> {
-  const sheet = await Sheet.create('Separación de una mezcla', logo);
-  const advanced = mix.mode === 'avanzado';
-  const { result, sample, faults, wrong } = mix;
-  opening(sheet, mix, student, date,
-    mix.phase === 'completo' && result ? 'faltaron cálculos'
-      : advanced ? `hizo ${plural(mix.used.length, 'operación', 'operaciones')}, sin llegar al pesado final`
-      : `hizo ${mix.used.length} de ${TOTAL_STEPS} pasos`);
-  const failedSteps = new Set(wrong.map((w) => w.step));
-  const allStored = mix.allStored;
-  const right = mix.used.filter((_, i) => !failedSteps.has(i)).length + (allStored && !mix.misstored.length ? 1 : 0);
+function calculations(sheet: Sheet, mix: Mixture): void {
+  for (const c of mix.calculations) {
+    const mistakes = c.wrong.length ? ` Respondió mal: ${c.wrong.map((o) => o.text).join(' y ')}.` : '';
+    sheet.note(c.question, c.done ? `${c.method}.${mistakes}` : `Sin resolver.${mistakes}`);
+  }
+}
+
+/** Básico: cada separación con sus pasos y su cálculo. */
+async function basicsReport(basics: Basics, student: string, date: Date, logo?: Uint8Array): Promise<Uint8Array> {
+  const sheet = await Sheet.create('Separación de mezclas', logo);
+  opening(sheet, basics, student, date, `terminó ${basics.done} de ${EXERCISES.length} separaciones`);
+  const runs = [...basics.runs.values()];
+  const rows = (mix: Mixture) => [
+    ...mix.exercise!.steps.map((step, i) => ({
+      goal: step.goal, misses: mix.wrong.filter((w) => w.step === i).length, done: i < mix.used.length, chosen: wrongAt(mix, i),
+    })),
+    {
+      goal: STORE_GOAL, misses: mix.misstored.length, done: mix.allStored,
+      chosen: [...new Set(mix.misstored.map((m) => mix.productName(m.product).toLowerCase()))].join(', '),
+    },
+  ];
+  const steps = EXERCISES.reduce((sum, e) => sum + e.steps.length + 1, 0);
+  const sum = (count: (mix: Mixture) => number) => runs.reduce((n, mix) => n + count(mix), 0);
+  const mistakes = sum((mix) => mix.wrong.length + mix.misstored.length);
   sheet.figures([
-    advanced ? [String(faults.length), faults.length === 1 ? 'error de procedimiento' : 'errores de procedimiento']
-      : [`${right} de ${TOTAL_STEPS}`, 'pasos al primer intento'],
-    [`${mix.rightCalculations} de 3`, advanced ? 'cálculos correctos' : 'cálculos al primer intento'],
-    [String(wrong.length), `${wrong.length === 1 ? 'elección' : 'elecciones'} ${advanced ? 'sin efecto' : wrong.length === 1 ? 'equivocada' : 'equivocadas'}`],
+    [`${sum((mix) => rows(mix).filter((row) => row.done && !row.misses).length)} de ${steps}`, 'pasos al primer intento'],
+    [`${sum((mix) => mix.rightCalculations)} de ${EXERCISES.length}`, 'cálculos al primer intento'],
+    [String(mistakes), mistakes === 1 ? 'elección equivocada' : 'elecciones equivocadas'],
+  ]);
+  for (const { id, name } of EXERCISES) {
+    const mix = basics.runs.get(id);
+    sheet.heading(name, 90);
+    if (!mix) { sheet.text('Sin hacer.', { color: GREY }); continue; }
+    sheet.table([265, 92, 150], ['Paso', 'Resultado', 'Eligió por error'], rows(mix).map(({ goal, misses, done, chosen }, i): Cell[] => [
+      { text: `${i + 1}. ${goal}` },
+      { text: misses ? plural(misses, 'error', 'errores') : done ? 'Acierto' : 'Sin hacer', bold: true, color: misses ? BAD : done ? GOOD : GREY },
+      { text: chosen },
+    ]));
+    sheet.gap(8);
+    calculations(sheet, mix);
+  }
+  return sheet.save();
+}
+
+/** Avanzado: la mezcla completa. */
+async function mixtureReport(mix: Mixture, student: string, date: Date, logo?: Uint8Array): Promise<Uint8Array> {
+  const sheet = await Sheet.create('Separación de mezclas', logo);
+  const { result, sample, faults, wrong } = mix;
+  opening(sheet, mix, student, date, mix.phase === 'completo' && result ? 'faltó guardar los productos o calcular'
+    : `hizo ${plural(mix.used.length, 'operación', 'operaciones')}, sin llegar al pesado final`);
+  sheet.figures([
+    [String(faults.length), faults.length === 1 ? 'error de procedimiento' : 'errores de procedimiento'],
+    [`${mix.rightCalculations} de 3`, 'cálculos correctos'],
+    [String(wrong.length), `${wrong.length === 1 ? 'elección' : 'elecciones'} sin efecto`],
   ]);
 
   if (result) {
@@ -87,40 +128,20 @@ async function mixtureReport(mix: Mixture, student: string, date: Date, logo?: U
   }
 
   sheet.heading('Procedimiento');
-  const wrongAt = (i: number) => wrong.filter((w) => w.step === i).map((w) => toolName(w.tool)).join(', ');
-  if (advanced) {
-    sheet.table([40, 190, 277], ['Orden', 'Usó', 'Antes intentó, sin efecto'], [
-      ...mix.used.map((tool, i): Cell[] => [
-        { text: String(i + 1) }, { text: TOOLS.find((t) => t.id === tool)!.name, bold: true }, { text: wrongAt(i) },
-      ]),
-      ...(wrongAt(mix.used.length) ? [[{ text: '' }, { text: '' }, { text: wrongAt(mix.used.length) }]] : []),
-    ]);
-  } else {
-    sheet.table([265, 92, 150], ['Paso', 'Resultado', 'Eligió por error'], STEPS.map((step, i): Cell[] => {
-      const misses = wrong.filter((w) => w.step === i).length;
-      const done = i < mix.used.length;
-      return [
-        { text: `${i + 1}. ${step.goal}` },
-        { text: misses ? plural(misses, 'error', 'errores') : done ? 'Acierto' : 'Sin hacer', bold: true, color: misses ? BAD : done ? GOOD : GREY },
-        { text: wrongAt(i) },
-      ];
-    }).concat([[
-      { text: `${TOTAL_STEPS}. ${STORE_GOAL}` },
-      {
-        text: mix.misstored.length ? plural(mix.misstored.length, 'error', 'errores') : allStored ? 'Acierto' : 'Sin hacer',
-        bold: true, color: mix.misstored.length ? BAD : allStored ? GOOD : GREY,
-      },
-      { text: [...new Set(mix.misstored.map((m) => productName(m.product).toLowerCase()))].join(', ') },
-    ]]));
-  }
+  sheet.table([40, 190, 277], ['Orden', 'Usó', 'Antes intentó, sin efecto'], [
+    ...mix.used.map((tool, i): Cell[] => [
+      { text: String(i + 1) }, { text: TOOLS.find((t) => t.id === tool)!.name, bold: true }, { text: wrongAt(mix, i) },
+    ]),
+    ...(wrongAt(mix, mix.used.length) ? [[{ text: '' }, { text: '' }, { text: wrongAt(mix, mix.used.length) }]] : []),
+  ]);
 
-  if (advanced && mix.stored.size) {
+  if (mix.stored.size) {
     sheet.heading('Estante de productos');
     sheet.table([167, 340], ['Producto', 'Dónde lo guardó'], mix.products.map((id): Cell[] => {
       const slot = mix.stored.get(id);
       return [
-        { text: productName(id), bold: true },
-        { text: slot ? (slot === id ? 'En su lugar' : `En el lugar de: ${productName(slot).toLowerCase()}`) : 'Sin guardar', bold: true, color: slot ? (slot === id ? GOOD : BAD) : GREY },
+        { text: mix.productName(id), bold: true },
+        { text: slot ? (slot === id ? 'En su lugar' : `En el lugar de: ${mix.productName(slot).toLowerCase()}`) : 'Sin guardar', bold: true, color: slot ? (slot === id ? GOOD : BAD) : GREY },
       ];
     }));
   }
@@ -132,16 +153,15 @@ async function mixtureReport(mix: Mixture, student: string, date: Date, logo?: U
 
   if (mix.calculations.length) {
     sheet.heading('Cálculos', 70);
-    for (const c of mix.calculations) {
-      const mistakes = c.wrong.length ? ` Respondió mal: ${c.wrong.map((o) => o.text).join(' y ')}.` : '';
-      sheet.note(c.question, c.done ? `${c.method}.${mistakes}` : `Sin resolver.${mistakes}`);
-    }
+    calculations(sheet, mix);
   }
   return sheet.save();
 }
 
-export const buildReport = (practice: Sorting | Mixture, student: string, date = new Date(), logo?: Uint8Array) =>
-  (practice instanceof Sorting ? sortingReport(practice, student, date, logo) : mixtureReport(practice, student, date, logo));
+export function buildReport(practice: Practice, student: string, date = new Date(), logo?: Uint8Array): Promise<Uint8Array> {
+  if (practice instanceof Sorting) return sortingReport(practice, student, date, logo);
+  return practice instanceof Basics ? basicsReport(practice, student, date, logo) : mixtureReport(practice, student, date, logo);
+}
 
 /** Sin el logo el reporte sale igual, con el nombre en texto. */
 async function loadLogo(): Promise<Uint8Array | undefined> {
@@ -160,9 +180,9 @@ export function reportName(activity: string, student: string, mode: Mode, date: 
   return [activity, mode, who, day].filter(Boolean).join('-') + '.pdf';
 }
 
-export async function reportFile(practice: Sorting | Mixture, student: string, date = new Date()): Promise<File> {
+export async function reportFile(practice: Practice, student: string, date = new Date()): Promise<File> {
   const bytes = await buildReport(practice, student, date, await loadLogo());
-  const name = reportName(practice instanceof Sorting ? 'materiales' : 'mezcla', student, practice.mode, date);
+  const name = reportName(practice instanceof Sorting ? 'materiales' : 'mezclas', student, practice.mode, date);
   return new File([bytes as Uint8Array<ArrayBuffer>], name, { type: 'application/pdf' });
 }
 

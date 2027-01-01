@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { classify, formatScientific, hydrogenConcentration, indicatorColorName, pHFromHydrogen, universalIndicator, type Category } from '../src/chemistry';
 import { GestureReader, videoToScreen, wrapAngle, type Point } from '../src/gestures';
 import { CHALLENGE, DROPS, hintText, Level1, MAX_HINTS, SUBSTANCES, TARGET_ML } from '../src/level1';
-import { HEAT_S, Mixture, STEPS, type ToolId } from '../src/mixture';
+import { Basics } from '../src/basics';
+import { EXERCISES, grams, HEAT_S, Mixture, percent, type ToolId } from '../src/mixture';
 import { buildReport, reportName } from '../src/report';
 import { formatDuration } from '../src/sheet';
 import { MATERIALS, QUESTION, ROUNDS, Sorting } from '../src/materials';
@@ -239,14 +240,15 @@ describe('separación de una mezcla', () => {
     mix.calculate();
     return mix;
   };
-  const GOOD: ToolId[] = STEPS.map((s) => s.tool);
+  const GOOD: ToolId[] = ['piceta', 'bagueta', 'embudo', 'mechero', 'acido', 'piceta', 'estufa'];
+  const doExercise = (mix: Mixture) => store(run(mix, mix.exercise!.steps.map((s) => s.tool)));
   const answerAll = (mix: Mixture, correct = true) => {
     while (mix.calculation) mix.answer(mix.calculation.options.find((o) => o.correct === correct)!);
   };
 
   it('bien hecha recupera la composición exacta, con cualquier muestra', () => {
     for (let i = 0; i < 200; i++) {
-      const mix = store(run(new Mixture(i % 2 ? 'basico' : 'avanzado'), GOOD));
+      const mix = store(run(new Mixture(), GOOD));
       expect(mix.calculations.length).toBe(3);
       expect(mix.result).toEqual(mix.sample);
       expect(mix.faults).toEqual([]);
@@ -256,18 +258,51 @@ describe('separación de una mezcla', () => {
       }
     }
   });
+  it('en básico cada separación corta sale exacta, con un solo cálculo', () => {
+    for (const { id } of EXERCISES) {
+      for (let i = 0; i < 60; i++) {
+        const mix = doExercise(new Mixture(id));
+        expect(mix.calculations.length).toBe(1);
+        expect(new Set(mix.calculations[0].options.map((o) => o.text)).size).toBe(3);
+        const { sal, arena } = mix.sample;
+        const answer = mix.calculations[0].options.find((o) => o.correct)!.text;
+        expect(answer).toBe(id === 'caliza-arena' ? percent(arena) : grams(sal));
+        answerAll(mix);
+        expect([mix.complete, mix.faults]).toEqual([true, []]);
+      }
+    }
+  });
   it('en básico rechaza lo que no toca, da la pista e ilumina tras dos errores', () => {
-    const mix = new Mixture('basico');
+    const mix = new Mixture('arena-sal');
     expect(mix.begin('acido')).toBe(false);
-    expect(mix.message).toBe(STEPS[0].hint);
+    expect(mix.message).toBe(EXERCISES[0].steps[0].hint);
     expect(mix.reveal).toBeNull();
     mix.begin('estufa');
     expect(mix.reveal).toBe('piceta');
     run(mix, ['piceta']);
     expect(mix.reveal).toBeNull();
   });
+  it('en básico se eligen las tres separaciones en cualquier orden', async () => {
+    const basics = new Basics();
+    basics.next();
+    expect([basics.choosing, basics.left.length]).toEqual([true, 3]);
+    for (const id of ['caliza-arena', 'arena-sal', 'agua-salada'] as const) {
+      basics.choose(id);
+      basics.next();
+      expect(basics.choosing).toBe(false);
+      answerAll(doExercise(basics.current));
+      basics.next();
+    }
+    expect([basics.complete, basics.phase, basics.left]).toEqual([true, 'completo', []]);
+    const half = new Basics();
+    half.choose('arena-sal');
+    half.current.begin('acido');
+    half.finish();
+    expect([half.complete, half.phase, half.current.phase]).toEqual([false, 'completo', 'completo']);
+    for (const b of [basics, half, new Basics()]) expect((await buildReport(b, 'Ana')).length).toBeGreaterThan(1000);
+  });
   it('en avanzado cada error cambia las masas como en el laboratorio', () => {
-    const at = (tools: ToolId[]) => run(new Mixture('avanzado', () => 0.5), tools);
+    const at = (tools: ToolId[]) => run(new Mixture(null, () => 0.5), tools);
     const unstirred = at(['piceta', 'embudo', 'mechero', 'acido', 'piceta', 'estufa']);
     expect(unstirred.faults).toEqual(['agitar']);
     expect(unstirred.result!.sal).toBeLessThan(unstirred.sample.sal);
@@ -281,13 +316,13 @@ describe('separación de una mezcla', () => {
     expect(at(['piceta', 'bagueta', 'embudo', 'piceta', 'mechero', 'acido', 'estufa']).faults).toEqual(['lavar']);
   });
   it('en avanzado rechaza lo que no tendría efecto', () => {
-    const mix = new Mixture('avanzado');
+    const mix = new Mixture();
     expect(['bagueta', 'embudo', 'mechero', 'estufa'].map((t) => mix.begin(t as ToolId))).toEqual([false, false, false, false]);
     run(mix, ['piceta', 'bagueta', 'embudo']);
     expect([mix.begin('estufa'), mix.begin('bagueta'), mix.canGrab('embudo')]).toEqual([false, false, false]);
   });
   it('agitar depende del movimiento, y a medias no alcanza', () => {
-    const basic = run(new Mixture('basico'), ['piceta']);
+    const basic = run(new Mixture('arena-sal'), ['piceta']);
     basic.begin('bagueta');
     basic.tick(5, 0);
     expect(basic.stir).toBe(0);
@@ -296,7 +331,7 @@ describe('separación de una mezcla', () => {
     expect([basic.used.length, basic.stir > 0, basic.begin('embudo'), basic.wrong.length]).toEqual([1, true, false, 0]);
     run(basic, ['bagueta', 'embudo']);
 
-    const advanced = run(new Mixture('avanzado'), ['piceta']);
+    const advanced = run(new Mixture(), ['piceta']);
     advanced.begin('bagueta');
     advanced.tick(1, 3);
     advanced.end();
@@ -305,7 +340,7 @@ describe('separación de una mezcla', () => {
   });
   it('el mechero se retira a mano: antes queda agua y, en avanzado, después se pierde sal', () => {
     const heated = (mode: 'basico' | 'avanzado', ...times: number[]) => {
-      const mix = run(new Mixture(mode, () => 0), ['piceta', 'bagueta', 'embudo']);
+      const mix = mode === 'basico' ? new Mixture('agua-salada', () => 0) : run(new Mixture(null, () => 0), ['piceta', 'bagueta', 'embudo']);
       for (const t of times) { mix.begin('mechero'); mix.tick(t); mix.end(); }
       return mix;
     };
@@ -316,31 +351,31 @@ describe('separación de una mezcla', () => {
     expect(heated('avanzado', HEAT_S * 1.5).faults).toEqual([]);
     const burnt = heated('avanzado', HEAT_S * 1.7);
     expect([burnt.faults, burnt.saltG! < right]).toEqual([['recalentar'], true]);
-    const paused = run(new Mixture(), ['piceta', 'bagueta', 'embudo']);
+    const paused = new Mixture('agua-salada');
     paused.begin('mechero');
     paused.paused = true;
     paused.tick(99);
     expect(paused.heat).toBe(0);
   });
   it('los productos se guardan en su lugar; en avanzado se pueden confundir', () => {
-    const basic = run(new Mixture('basico'), GOOD);
+    const basic = run(new Mixture('arena-sal'), ['piceta', 'bagueta', 'embudo', 'estufa']);
     expect([basic.store('sal', 'arena'), basic.misstored.length, basic.phase]).toEqual([false, 1, 'practica']);
     store(basic);
     expect(basic.phase).toBe('calculo');
-    const advanced = run(new Mixture('avanzado'), GOOD);
+    const advanced = run(new Mixture(), GOOD);
     expect([advanced.store('sal', 'caliza'), advanced.store('arena', 'caliza'), advanced.store('arena', 'arena'), advanced.allStored]).toEqual([true, false, true, false]);
     advanced.store('caliza', 'sal');
     advanced.calculate();
     expect(advanced.phase).toBe('calculo');
   });
   it('crea el reporte completo, con errores y a medias', async () => {
-    const good = store(run(new Mixture('basico'), GOOD));
+    const good = store(run(new Mixture(), GOOD));
     answerAll(good);
     expect([good.complete, good.rightCalculations]).toEqual([true, 3]);
-    const bad = store(run(new Mixture('avanzado'), ['acido', 'embudo', 'mechero', 'estufa']));
+    const bad = store(run(new Mixture(), ['acido', 'embudo', 'mechero', 'estufa']));
     answerAll(bad, false);
     expect([bad.complete, bad.rightCalculations, bad.faults.length]).toEqual([true, 0, 3]);
-    const half = run(new Mixture('avanzado'), ['piceta']);
+    const half = run(new Mixture(), ['piceta']);
     half.begin('piceta');
     half.finish();
     for (const mix of [good, bad, half]) expect((await buildReport(mix, 'Ana')).length).toBeGreaterThan(1000);

@@ -133,6 +133,8 @@ export class Sheet {
     this.y -= this.write(text, MARGIN, this.y, WIDTH, style) + after;
   }
 
+  gap(height: number): void { this.y -= height; }
+
   /** Subtítulo y explicación, sin separarlos entre páginas. */
   note(title: string, text: string): void {
     this.space(this.wrap(text, WIDTH, {}).length * 15 + 26);
