@@ -24,12 +24,12 @@ const UNSTIRRED = 0.7;
 const UNWASHED_G = 0.06;
 
 /** Segundos sobre el mechero hasta que la cápsula queda seca, y dentro de la estufa hasta que la arena lo está. */
-export const HEAT_S = 8;
-export const DRY_S = 6;
-const FILTER_S = 4;
-const POUR_S = 3;
+export const HEAT_S = 4.8;
+export const DRY_S = 3.6;
+const FILTER_S = 2.4;
+const POUR_S = 1.8;
 /** Recorrido de la bagueta, en unidades de la escena, para disolver toda la sal; y el máximo que cuenta por segundo. */
-const STIR_TRAVEL = 9;
+const STIR_TRAVEL = 5.4;
 const STIR_SPEED = 4;
 /** Calor, respecto del necesario para secar, desde el que la sal empieza a saltar de la cápsula. */
 export const OVERHEAT = 1.6;

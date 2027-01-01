@@ -388,7 +388,7 @@ describe('precipitación', () => {
   const run = (p: Precipitation, tools: InstrumentId[]) => {
     for (const tool of tools) {
       expect(p.begin(tool)).toBe(true);
-      // 15 mL a 3,5 mL por segundo, en avanzado se deja de verter a mano.
+      // En avanzado se deja de verter a mano.
       for (let i = 0; i < 400 && p.active && !p.enough; i++) p.tick(0.05, 1);
       p.end();
       expect(p.active).toBeNull();

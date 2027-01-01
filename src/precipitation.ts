@@ -106,10 +106,14 @@ export const DROPS = 5;
 const MOST_ML = 22;
 /** Diferencia de volumen que no se considera un error. */
 const TOLERANCE_ML = 1;
-const POUR_ML_S = 3.5;
-const FILTER_S = 4.5;
-const DRY_S = 6;
-const STIR_TRAVEL = 9;
+const POUR_ML_S = 5.8;
+/** En avanzado se vierte rápido y, cerca de la marca, despacio: así da tiempo de detenerse. */
+const FAST_ML_S = 7.5;
+const SLOW_ML_S = 3;
+const SLOW_FROM = 0.8;
+const FILTER_S = 2.7;
+const DRY_S = 3.6;
+const STIR_TRAVEL = 5.4;
 const STIR_SPEED = 4;
 /** Parte que reacciona sin agitar. */
 const UNSTIRRED = 0.88;
@@ -243,8 +247,12 @@ export class Precipitation extends Practice {
     if (!active || this.paused) return;
     const advanced = this.mode === 'avanzado';
     if (isReagent(active)) {
-      if (this.filtered) this.drops.set(active, Math.min(DROPS, (this.drops.get(active) ?? 0) + dt * 2));
-      else this.poured.set(active, Math.min(advanced ? MOST_ML : REAGENTS[active].ml, this.ml(active) + dt * POUR_ML_S));
+      if (this.filtered) this.drops.set(active, Math.min(DROPS, (this.drops.get(active) ?? 0) + dt * 3.3));
+      else {
+        const { ml } = REAGENTS[active];
+        const rate = !advanced ? POUR_ML_S : this.ml(active) < ml * SLOW_FROM ? FAST_ML_S : SLOW_ML_S;
+        this.poured.set(active, Math.min(advanced ? MOST_ML : ml, this.ml(active) + dt * rate));
+      }
     }
     switch (active) {
       case 'bagueta': this.stir = Math.min(1, this.stir + Math.min(motion, STIR_SPEED * dt) / STIR_TRAVEL); break;
