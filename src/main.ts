@@ -48,14 +48,29 @@ function renderHome(): void {
       if (id) {
         const start = el('div', '', 'start');
         start.append(
-          button('Usar cámara y manos', () => void enter(id, true), 'primary'),
-          button('Usar solo la pantalla', () => void enter(id, false)),
+          button('Usar cámara y manos', () => begin(id, true), 'primary'),
+          button('Usar solo la pantalla', () => begin(id, false)),
         );
         li.append(start);
       }
       return li;
     }),
   );
+}
+
+/** Nombre o pseudónimo que sale en el reporte. Se olvida al cerrar la app. */
+let student = '';
+let pending: { id: ActivityId; withHands: boolean } | null = null;
+
+/** Las actividades con reporte piden antes el nombre. */
+function begin(id: ActivityId, withHands: boolean): void {
+  if (id !== 'materiales') return void enter(id, withHands);
+  pending = { id, withHands };
+  const input = $<HTMLInputElement>('student');
+  input.value = student;
+  input.setCustomValidity('');
+  $<HTMLDialogElement>('who').showModal();
+  input.select();
 }
 
 const EXAMPLES: [number, string][] = [
@@ -132,6 +147,7 @@ async function enter(id: ActivityId, withHands: boolean): Promise<void> {
   lab = null;
   level = new Level1();
   sorting = new Sorting();
+  report = null;
   $('lab').dataset.activity = id;
   notice = '';
   useHands = false;
@@ -277,8 +293,6 @@ interface Talk {
   title: string;
   body: string;
   numbers?: string;
-  /** Algo que llenar, debajo del texto. */
-  field?: HTMLElement;
   actions?: HTMLButtonElement[];
 }
 
@@ -319,49 +333,63 @@ function talkSorting(): Talk {
       body: sorting.wrongOptions.at(-1)?.feedback ?? 'Pregunta final. Piensa en cuál mide con más exactitud.',
       actions: QUESTION.options.map((option) => act(option.text, () => {
         sorting.answer(option);
-        if (sorting.phase === 'completo') localStorage.setItem(DONE_KEYS.materiales, '1');
+        if (sorting.phase !== 'completo') return;
+        localStorage.setItem(DONE_KEYS.materiales, '1');
+        // Se prepara antes: el menú de compartir debe abrirse enseguida del toque.
+        void makeReport().catch(console.error);
       }, 'primary')),
     };
   }
   const { missed } = sorting;
   return {
-    title: `Ubicaste ${MATERIALS.length - missed.length} de ${MATERIALS.length} al primer intento`,
-    body: `${QUESTION.options.find((o) => o.correct)!.feedback} Descarga tu reporte con los aciertos y errores.`,
-    field: nameField(),
+    title: `${student}, ubicaste ${MATERIALS.length - missed.length} de ${MATERIALS.length} al primer intento`,
+    body: `${QUESTION.options.find((o) => o.correct)!.feedback} ${
+      canSend() ? 'Envía tu reporte a tu profesor o profesora.' : 'Descarga tu reporte para enviarlo a tu profesor o profesora.'}`,
     actions: [
-      button('Descargar reporte en PDF', (e) => void saveReport(e.currentTarget as HTMLButtonElement), 'primary wide'),
-      act('Repetir', () => { sorting = new Sorting(); }),
-      button('Volver al inicio', exit),
+      ...(canSend() ? [button('Enviar reporte', (e) => void deliver(e, send), 'primary wide')] : []),
+      button(canSend() ? 'Descargar' : 'Descargar PDF', (e) => void deliver(e, async (file) => (await import('./report')).download(file)),
+        canSend() ? '' : 'primary wide'),
+      act('Repetir', () => { sorting = new Sorting(); report = null; }),
+      button('Inicio', exit),
     ],
   };
 }
 
-function nameField(): HTMLElement {
-  const label = el('label', 'Nombre para el reporte (opcional)');
-  const input = el('input');
-  Object.assign(input, { id: 'student', type: 'text', maxLength: 60, autocomplete: 'name', enterKeyHint: 'done' });
-  input.onkeydown = (e) => { if (e.key === 'Enter') input.blur(); };
-  label.append(input);
-  return label;
+/** El PDF se arma en el dispositivo; solo sale de él si el estudiante lo envía. */
+let report: Promise<File> | null = null;
+
+function makeReport(): Promise<File> {
+  report ??= import('./report').then(({ reportFile }) => reportFile(sorting, student));
+  // Si falla, el siguiente toque lo intenta de nuevo.
+  report.catch(() => { report = null; });
+  return report;
 }
 
-/** El PDF se arma en el teléfono; ni el nombre ni los resultados salen de él. */
-async function saveReport(source: HTMLButtonElement): Promise<void> {
-  const text = source.textContent;
-  source.disabled = true;
-  source.textContent = 'Creando el reporte…';
+const canSend = () => navigator.canShare?.({ files: [new File([''], 'reporte.pdf', { type: 'application/pdf' })] }) ?? false;
+
+/** Abre el menú de compartir del teléfono. */
+async function send(file: File): Promise<void> {
   try {
-    const { buildReport, download } = await import('./report');
-    const now = new Date();
-    const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
-    download(await buildReport(sorting, $<HTMLInputElement>('student').value, now), `illari-materiales-${day}.pdf`);
-    source.textContent = text;
+    await navigator.share({ files: [file], title: `Reporte de ${student}: Materiales de laboratorio` });
+  } catch (error) {
+    // Cerrar el menú sin elegir una app no es un fallo.
+    if (!(error instanceof DOMException && error.name === 'AbortError')) throw error;
+  }
+}
+
+async function deliver(event: MouseEvent, how: (file: File) => Promise<void>): Promise<void> {
+  const source = event.currentTarget as HTMLButtonElement;
+  source.disabled = true;
+  let failed = false;
+  try {
+    await how(await makeReport());
   } catch (error) {
     console.error(error);
-    source.textContent = 'No se pudo crear. Intentar otra vez';
-  } finally {
-    source.disabled = false;
+    failed = true;
   }
+  source.disabled = false;
+  notice = failed ? `No se pudo entregar el reporte. Inténtalo otra vez${canSend() ? ' o descárgalo' : ''}.` : '';
+  if (running && sorting.phase === 'completo') renderPanel();
 }
 
 function talk(): Talk {
@@ -444,10 +472,9 @@ function talk(): Talk {
 
 function renderPanel(): void {
   shownProgress = progress();
-  const { title, body, numbers, field, actions = [] } = talk();
-  const message: HTMLElement[] = [el('h2', title), el('p', notice || body)];
+  const { title, body, numbers, actions = [] } = talk();
+  const message = [el('h2', title), el('p', notice || body)];
   if (numbers) message.push(el('p', numbers, 'numbers'));
-  if (field) message.push(field);
   $('message').replaceChildren(...message);
   $('actions').replaceChildren(...actions);
   renderScale();
@@ -486,6 +513,21 @@ canvas.addEventListener('pointerdown', (e) => {
 canvas.addEventListener('pointermove', (e) => { if (e.isPrimary && e.buttons) lab?.move(e.clientX, e.clientY, null); });
 canvas.addEventListener('pointerup', (e) => { if (e.isPrimary) lab?.drop(); });
 canvas.addEventListener('pointercancel', (e) => { if (e.isPrimary) lab?.release(); });
+$('student').oninput = () => $<HTMLInputElement>('student').setCustomValidity('');
+$('who-cancel').onclick = () => $<HTMLDialogElement>('who').close();
+$('who-form').onsubmit = (e) => {
+  e.preventDefault();
+  const input = $<HTMLInputElement>('student');
+  const name = input.value.trim().replace(/\s+/g, ' ');
+  if (!/[a-z0-9à-ÿ]/i.test(name)) {
+    input.setCustomValidity('Escribe un nombre o pseudónimo con letras o números.');
+    input.reportValidity();
+    return;
+  }
+  student = name;
+  $<HTMLDialogElement>('who').close();
+  if (pending) void enter(pending.id, pending.withHands);
+};
 $('exit').onclick = exit;
 $('flip').onclick = () => void startCamera(tracker?.facing === 'user' ? 'environment' : 'user');
 addEventListener('resize', layout);

@@ -134,11 +134,23 @@ export async function buildReport(sorting: Sorting, student: string, date = new 
   return pdf.save();
 }
 
-export function download(bytes: Uint8Array, filename: string): void {
-  const url = URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'application/pdf' }));
+/** Nombre de archivo con quién y cuándo, para que no se confundan al recibir varios. */
+export function reportName(student: string, date: Date): string {
+  const who = student.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const day = [date.getFullYear(), date.getMonth() + 1, date.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
+  return ['materiales', who, day].filter(Boolean).join('-') + '.pdf';
+}
+
+export async function reportFile(sorting: Sorting, student: string, date = new Date()): Promise<File> {
+  const bytes = await buildReport(sorting, student, date);
+  return new File([bytes as Uint8Array<ArrayBuffer>], reportName(student, date), { type: 'application/pdf' });
+}
+
+export function download(file: File): void {
+  const url = URL.createObjectURL(file);
   const link = document.createElement('a');
   link.href = url;
-  link.download = filename;
+  link.download = file.name;
   link.click();
   // Android puede tardar en leer el archivo.
   setTimeout(() => URL.revokeObjectURL(url), 60_000);

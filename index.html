@@ -21,6 +21,19 @@
       <ol id="levels"></ol>
     </main>
 
+    <dialog id="who" aria-labelledby="who-title">
+      <form id="who-form" novalidate>
+        <h2 id="who-title">¿Quién hará la actividad?</h2>
+        <label for="student">Nombre o pseudónimo</label>
+        <input id="student" type="text" maxlength="40" autocomplete="name" autocapitalize="words" enterkeyhint="go" aria-describedby="who-note" />
+        <p id="who-note">Aparecerá en el reporte que podrás enviar a tu profesor o profesora al terminar.</p>
+        <div>
+          <button id="who-cancel" type="button">Cancelar</button>
+          <button type="submit" class="primary">Empezar</button>
+        </div>
+      </form>
+    </dialog>
+
     <div id="lab" hidden>
       <video id="camera" playsinline muted></video>
       <canvas id="scene"></canvas>
