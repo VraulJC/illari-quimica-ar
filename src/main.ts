@@ -9,7 +9,9 @@ import type { HandTracker } from './hands';
 import type { WebGLRenderer } from 'three';
 import type { Stage } from './stage';
 import { CHALLENGE, hintText, Level1, MAX_HINTS, SUBSTANCES } from './level1';
-import { Basics, Precipitations } from './basics';
+import { Basics, Gases, Precipitations } from './basics';
+import { GasRun } from './gas';
+import { talkGas, talkGases } from './gas-talk';
 import { Mixture } from './mixture';
 import { talkBasics, talkMixture } from './mixture-talk';
 import { Precipitation } from './precipitation';
@@ -35,13 +37,14 @@ const button = (text: string, onClick: (e: MouseEvent) => void, className = '') 
 
 // ---------- Inicio ----------
 
-type ActivityId = 'materiales' | 'mezcla' | 'precipitados' | 'acidos';
-const DONE_KEYS: Record<ActivityId, string> = { materiales: 'illari.materiales', mezcla: 'illari.mezcla', precipitados: 'illari.precipitados', acidos: 'illari.nivel1' };
+type ActivityId = 'materiales' | 'mezcla' | 'precipitados' | 'gases' | 'acidos';
+const DONE_KEYS: Record<ActivityId, string> = { materiales: 'illari.materiales', mezcla: 'illari.mezcla', precipitados: 'illari.precipitados', gases: 'illari.gases', acidos: 'illari.nivel1' };
 const advancedKey = (id: ActivityId) => `${DONE_KEYS[id]}.avanzado`;
 const LEVELS: { title: string; about: string; id?: ActivityId }[] = [
   { id: 'materiales', title: 'Materiales de laboratorio', about: 'Ordena un estante: lleva cada material a su nombre y descubre para qué sirve.' },
   { id: 'mezcla', title: 'Separación de mezclas', about: 'Haz tres separaciones cortas y, en avanzado, separa una mezcla de sal, caliza y arena.' },
   { id: 'precipitados', title: 'Precipitación y reactivo limitante', about: 'Mezcla dos líquidos, obtén un sólido de color y, en avanzado, calcula el rendimiento.' },
+  { id: 'gases', title: 'Gases y rendimiento', about: 'Produce tres gases y reconócelos con fuego. En avanzado, obtén oxígeno y calcula el rendimiento.' },
   { id: 'acidos', title: 'Ácidos y bases', about: 'Predice si seis sustancias son ácidas, neutras o básicas y compruébalo con un indicador.' },
   { title: 'Concentraciones', about: 'Prepara soluciones y calcula su molaridad al diluirlas.' },
   { title: 'Titulación', about: 'Mide la concentración de un ácido con una base.' },
@@ -82,6 +85,7 @@ const MODE_TEXT: Record<Exclude<ActivityId, 'acidos'>, [string, string]> = {
   materiales: ['Si te equivocas, recibes una pista y pruebas otra vez.', 'Sin pistas. Los errores se quedan y los ves al entregar.'],
   mezcla: ['Tres separaciones cortas, cada una por su cuenta y con pistas.', 'La mezcla completa de sal, caliza y arena, sin pistas.'],
   precipitados: ['Tres reacciones cortas, cada una por su cuenta y con pistas.', 'El experimento completo con PbI₂, sin pistas y con cálculos.'],
+  gases: ['Tres gases, cada uno por su cuenta y con pistas.', 'Obtener O₂ calentando KClO₃, sin pistas y con cálculos.'],
 };
 
 /** Las actividades con reporte piden antes el nombre. */
@@ -137,13 +141,15 @@ let sorting = new Sorting();
 const newBenches = () => ({
   mezcla: { series: new Basics(), routine: new Mixture() },
   precipitados: { series: new Precipitations(), routine: new Precipitation() },
+  gases: { series: new Gases(), routine: new GasRun() },
 });
 let benches = newBenches();
-const onBench = () => (activity === 'mezcla' || activity === 'precipitados' ? benches[activity] : null);
+const onBench = () => (activity === 'materiales' || activity === 'acidos' ? null : benches[activity]);
 /** Lo que está ahora sobre la mesa. */
 const mixture = () => (mode === 'basico' ? benches.mezcla.series.current : benches.mezcla.routine);
 const precipitation = () => (mode === 'basico' ? benches.precipitados.series.current : benches.precipitados.routine);
-const experiment = () => (activity === 'precipitados' ? precipitation() : mixture());
+const gas = () => (mode === 'basico' ? benches.gases.series.current : benches.gases.routine);
+const experiment = () => (activity === 'precipitados' ? precipitation() : activity === 'gases' ? gas() : mixture());
 /** Práctica en curso, de las que tienen dificultad y reporte. */
 function practice() {
   const bench = onBench();
@@ -194,6 +200,10 @@ async function loadStage(id: ActivityId): Promise<Stage> {
   if (id === 'precipitados') {
     const { PrecipLab } = await import('./preciplab');
     return (stages[id] ??= new PrecipLab(renderer, precipitation));
+  }
+  if (id === 'gases') {
+    const { GasLab } = await import('./gaslab');
+    return (stages[id] ??= new GasLab(renderer, gas));
   }
   const { Storeroom } = await import('./storeroom');
   return (stages[id] ??= new Storeroom(renderer, () => sorting));
@@ -510,9 +520,10 @@ async function deliver(event: MouseEvent, how: (file: File) => Promise<void>): P
 function talk(): Talk {
   if (activity !== 'acidos' && confirming) return talkConfirm();
   const context = { useHands, student, act, finishButton, closing, onComplete: complete };
-  const { mezcla, precipitados } = benches;
+  const { mezcla, precipitados, gases } = benches;
   if (activity === 'mezcla') return mode === 'basico' ? talkBasics(mezcla.series, context) : talkMixture(mezcla.routine, context);
   if (activity === 'precipitados') return mode === 'basico' ? talkPrecipitations(precipitados.series, context) : talkPrecipitation(precipitados.routine, context);
+  if (activity === 'gases') return mode === 'basico' ? talkGases(gases.series, context) : talkGas(gases.routine, context);
   if (activity === 'materiales') return talkSorting();
   const { current, phase } = level;
   const count = level.tested.length;

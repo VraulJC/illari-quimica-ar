@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import {
-  BEAKER_SCALE, buildFunnelStand, buildSolid, buildWatchGlass, CLEAR, COLLECTOR_SCALE, fillFunnel, FUNNEL_SIZE, FUNNEL_X, FUNNEL_Y,
+  BEAKER_SCALE, Bubbles, buildFlame, buildFunnelStand, buildSolid, buildWatchGlass, CLEAR, COLLECTOR_SCALE, fillFunnel, FUNNEL_SIZE, FUNNEL_X, FUNNEL_Y,
   grains, HEAP, overFunnel, PLATE, type Pose, type Product, type Solid, SPOUT, type Tool, WATERY, WorkBench, Z,
 } from './bench';
 import { buildEquipment, buildPlate } from './equipment';
-import { Beaker, Bottle, buildDrop, mesh, v2 } from './glassware';
+import { Beaker, Bottle, buildDrop, mesh } from './glassware';
 import { ACID_ML, type Mixture, OVERHEAT, PRODUCTS, TOOLS, type ToolId, WATER_ML } from './mixture';
 
 const CAPSULE = { x: 0.95, y: 0.92, size: 0.9 };
@@ -13,49 +13,6 @@ const BURNER_SIZE = 0.68;
 const MIXED = new THREE.Color(0xe9e2d4);
 const SAND = new THREE.Color(0xc8a063);
 const { smoothstep, lerp } = THREE.MathUtils;
-
-/** Burbujas de CO₂ que suben y se reinician. */
-class Bubbles {
-  readonly mesh: THREE.InstancedMesh;
-  private readonly seeds = Array.from({ length: 46 }, () => [Math.random(), Math.random() * Math.PI * 2, Math.random(), 0.5 + Math.random()]);
-  private readonly dummy = new THREE.Object3D();
-
-  constructor() {
-    this.mesh = new THREE.InstancedMesh(
-      new THREE.SphereGeometry(0.022, 10, 8),
-      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.72, depthWrite: false }), this.seeds.length);
-    this.mesh.renderOrder = 4;
-    this.mesh.frustumCulled = false;
-    this.mesh.visible = false;
-  }
-
-  show(at: THREE.Vector3, radius: number, height: number, time: number, strength: number): void {
-    this.mesh.visible = strength > 0.02;
-    this.seeds.forEach(([r, angle, phase, size], i) => {
-      const rise = (phase + time * (0.55 + size * 0.5)) % 1;
-      const d = Math.sqrt(r) * radius;
-      this.dummy.position.set(at.x + Math.cos(angle) * d + Math.sin(time * 6 + i) * 0.008, at.y + rise * height, at.z + Math.sin(angle) * d);
-      this.dummy.scale.setScalar(i / this.seeds.length < strength ? size * (0.6 + rise * 0.6) : 0);
-      this.dummy.updateMatrix();
-      this.mesh.setMatrixAt(i, this.dummy.matrix);
-    });
-    this.mesh.instanceMatrix.needsUpdate = true;
-  }
-}
-
-function buildFlame(): THREE.Group {
-  const flame = new THREE.Group();
-  const cone = (radius: number, height: number, color: number, opacity: number) => {
-    const m = mesh(
-      new THREE.LatheGeometry(v2([[radius * 0.7, 0], [radius, height * 0.18], [radius * 0.72, height * 0.55], [radius * 0.25, height * 0.88], [0, height]]), 24),
-      new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }), 8);
-    flame.add(m);
-  };
-  cone(0.085, 0.34, 0x3a6dff, 0.75);
-  cone(0.045, 0.17, 0x9fe4ff, 0.9);
-  flame.visible = false;
-  return flame;
-}
 
 function buildTripod(height: number): THREE.Group {
   const metal = new THREE.MeshStandardMaterial({ color: 0x565a63, metalness: 0.8, roughness: 0.4 });

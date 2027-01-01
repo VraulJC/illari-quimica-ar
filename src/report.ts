@@ -1,11 +1,12 @@
 import { MATERIALS, MODE_NAMES, QUESTION, type Mode, Sorting } from './materials';
 import { FAULTS, percent, Mixture, TOOLS, toolName, type Composition, EXERCISES, type ProductId, type ToolId } from './mixture';
-import { grams, number, type Practice as Exercise } from './practice';
-import { Basics, Precipitations, type Series } from './basics';
+import { GAS_SLIPS, GASES, GasRun, gasToolName } from './gas';
+import { grams, number, type Practice as Exercise, percent as portion, type Routine } from './practice';
+import { Basics, Gases, Precipitations, type Series } from './basics';
 import { instrumentName, Precipitation, REACTIONS, REAGENTS, SLIPS, type InstrumentId, type OutcomeId } from './precipitation';
 import { BAD, formatDate, formatDuration, GOOD, GREY, plural, Sheet, type Cell } from './sheet';
 
-type Practice = Sorting | Mixture | Basics | Precipitation | Precipitations;
+type Practice = Sorting | Mixture | Basics | Precipitation | Precipitations | GasRun | Gases;
 
 const BLANK = '______________________________';
 
@@ -138,39 +139,54 @@ const precipitationsReport = (series: Precipitations, ...rest: [string, Date, Ui
   product: (run, id) => run.productName(id as OutcomeId),
 }, ...rest);
 
-/** Avanzado: obtener PbI₂, con su rendimiento. */
-async function precipitationReport(run: Precipitation, student: string, date: Date, logo?: Uint8Array): Promise<Uint8Array> {
-  const sheet = await Sheet.create('Precipitación y reactivo limitante', logo);
-  const { massG, slips, wrong, used } = run;
+const gasesReport = (series: Gases, ...rest: [string, Date, Uint8Array?]) => seriesReport(series, {
+  title: 'Obtención de gases',
+  many: 'reacciones',
+  items: GASES.map(({ id, name, gas }) => ({ id, name: `${name}: ${gas}`, steps: 5 })),
+  tool: (_, id) => gasToolName(id as Parameters<typeof gasToolName>[0]),
+  product: (run, id) => run.productName(id as 'gas'),
+}, ...rest);
+
+interface RoutinePage<T> {
+  title: string;
+  equation: string;
+  /** Rendimiento de 0 a 1, o null si no se llegó a pesar. */
+  yielded: number | null;
+  measures: { name: string; value: string; bad?: boolean }[];
+  tool(id: T): string;
+  /** Errores que alteraron el resultado. */
+  slips: string[];
+}
+
+/** Avanzado: el experimento completo, con su rendimiento. */
+async function routineReport<T extends string, P extends string>(
+  run: Routine<T, P>, { title, equation, yielded, measures, tool, slips }: RoutinePage<T>, student: string, date: Date, logo?: Uint8Array,
+): Promise<Uint8Array> {
+  const sheet = await Sheet.create(title, logo);
+  const { wrong, used } = run;
   opening(sheet, run, student, date, run.ready ? 'faltó guardar los productos o calcular'
     : `hizo ${plural(used.length, 'operación', 'operaciones')}, sin completar el experimento`);
   sheet.figures([
-    [massG === null ? 'Sin pesar' : `${number(run.yielded! * 100, 1)} %`, 'rendimiento'],
+    [yielded === null ? 'Sin pesar' : portion(yielded), 'rendimiento'],
     [`${run.rightCalculations} de 3`, 'cálculos correctos'],
     [String(slips.length), slips.length === 1 ? 'error de procedimiento' : 'errores de procedimiento'],
   ]);
-  sheet.text(run.reaction.equation, { bold: true });
-  if (massG !== null) {
+  sheet.gap(8);
+  sheet.text(equation, { bold: true });
+  if (yielded !== null) {
     sheet.heading('Datos');
-    sheet.table([250, 257], ['Medida', 'Valor'], [
-      ...run.reaction.reagents.map((id): Cell[] => {
-        const over = id === 'yoduro' && slips.includes('volumen');
-        return [{ text: `${REAGENTS[id].formula} 0,5 M` }, { text: `${number(run.ml(id), 1)} mL`, bold: true, ...(over ? { color: BAD } : {}) }];
-      }),
-      [{ text: 'PbI₂ obtenido, seco' }, { text: grams(massG), bold: true }],
-      [{ text: 'PbI₂ máximo con 15 mL de KI' }, { text: grams(run.theoreticalG), bold: true }],
-    ]);
+    sheet.table([250, 257], ['Medida', 'Valor'], measures.map(({ name, value, bad }): Cell[] => [{ text: name }, { text: value, bold: true, ...(bad ? { color: BAD } : {}) }]));
   }
   sheet.heading('Procedimiento');
-  const failed = (i: number) => wrong.filter((w) => w.step === i).map((w) => instrumentName(w.tool)).join(', ');
+  const failed = (i: number) => wrong.filter((w) => w.step === i).map((w) => tool(w.tool)).join(', ');
   sheet.table([40, 240, 227], ['Orden', 'Hizo', 'Antes intentó, sin efecto'], [
     ...used.map((text, i): Cell[] => [{ text: String(i + 1) }, { text, bold: true }, { text: failed(i) }]),
     ...(failed(used.length) ? [[{ text: '' }, { text: '' }, { text: failed(used.length) }]] : []),
   ]);
-  if (run.stored.size) productsTable(sheet, run.products.map((id) => ({ id, name: run.productName(id), slot: run.stored.get(id) })), (id) => run.productName(id as OutcomeId));
+  if (run.stored.size) productsTable(sheet, run.products.map((id) => ({ id, name: run.productName(id), slot: run.stored.get(id) })), (id) => run.productName(id as P));
   if (slips.length) {
     sheet.heading('Qué alteró el resultado');
-    for (const id of slips) sheet.text(SLIPS[id].text);
+    for (const text of slips) sheet.text(text);
   }
   if (run.calculations.length) {
     sheet.heading('Cálculos', 70);
@@ -178,6 +194,41 @@ async function precipitationReport(run: Precipitation, student: string, date: Da
   }
   return sheet.save();
 }
+
+const precipitationReport = (run: Precipitation, ...rest: [string, Date, Uint8Array?]) => routineReport(run, {
+  title: 'Precipitación y reactivo limitante',
+  equation: run.reaction.equation,
+  yielded: run.yielded,
+  measures: [
+    ...run.reaction.reagents.map((id) => ({
+      name: `${REAGENTS[id].formula} 0,5 M`, value: `${number(run.ml(id), 1)} mL`, bad: id === 'yoduro' && run.slips.includes('volumen'),
+    })),
+    { name: 'PbI₂ obtenido, seco', value: grams(run.massG ?? 0) },
+    { name: 'PbI₂ máximo con 15 mL de KI', value: grams(run.theoreticalG) },
+  ],
+  tool: instrumentName,
+  slips: run.slips.map((id) => SLIPS[id].text),
+}, ...rest);
+
+const gasReport = (run: GasRun, ...rest: [string, Date, Uint8Array?]) => {
+  const mass = (n: number | null) => (n === null ? 'Sin pesar' : `${number(n, 3)} g`);
+  return routineReport(run, {
+    title: 'Gases y rendimiento',
+    equation: '2 KClO₃ → 2 KCl + 3 O₂, con MnO₂',
+    yielded: run.yielded,
+    measures: [
+      { name: 'KClO₃', value: mass(run.part('clorato')) },
+      { name: 'MnO₂, catalizador', value: mass(run.part('manganeso') * 0.1), bad: run.slips.includes('catalizador') },
+      { name: 'Tubo vacío', value: mass(run.emptyG) },
+      { name: 'Tubo con los sólidos', value: mass(run.beforeG) },
+      { name: 'Tubo con el residuo', value: mass(run.afterG), bad: run.slips.includes('caliente') || run.slips.includes('succion') },
+      { name: 'O₂ desprendido', value: mass(run.oxygenG) },
+      { name: 'O₂ máximo con 1,00 g de KClO₃', value: mass(run.theoreticalG) },
+    ],
+    tool: gasToolName,
+    slips: run.slips.map((id) => GAS_SLIPS[id].text),
+  }, ...rest);
+};
 
 /** Dónde quedó cada producto. */
 function productsTable(sheet: Sheet, products: { id: string; name: string; slot?: string }[], nameOf: (slot: string) => string): void {
@@ -236,6 +287,8 @@ export function buildReport(practice: Practice, student: string, date = new Date
   if (practice instanceof Sorting) return sortingReport(practice, student, date, logo);
   if (practice instanceof Basics) return basicsReport(practice, student, date, logo);
   if (practice instanceof Precipitations) return precipitationsReport(practice, student, date, logo);
+  if (practice instanceof Gases) return gasesReport(practice, student, date, logo);
+  if (practice instanceof GasRun) return gasReport(practice, student, date, logo);
   return practice instanceof Precipitation ? precipitationReport(practice, student, date, logo) : mixtureReport(practice, student, date, logo);
 }
 
@@ -258,7 +311,7 @@ export function reportName(activity: string, student: string, mode: Mode, date: 
 
 export async function reportFile(practice: Practice, student: string, date = new Date()): Promise<File> {
   const bytes = await buildReport(practice, student, date, await loadLogo());
-  const name = reportName(practice instanceof Sorting ? 'materiales' : practice instanceof Basics || practice instanceof Mixture ? 'mezclas' : 'precipitacion', student, practice.mode, date);
+  const name = reportName(practice instanceof Sorting ? 'materiales' : practice instanceof Basics || practice instanceof Mixture ? 'mezclas' : practice instanceof Gases || practice instanceof GasRun ? 'gases' : 'precipitacion', student, practice.mode, date);
   return new File([bytes as Uint8Array<ArrayBuffer>], name, { type: 'application/pdf' });
 }
 

@@ -276,6 +276,17 @@ const BUILDERS: Record<string, () => Equipment> = {
     };
   },
 
+  balanza: () => {
+    const shell = plastic(0xd9dde2);
+    return {
+      object: group(
+        solid(new THREE.BoxGeometry(1, 0.24, 0.66), shell, 0, 0.14), solid(new THREE.BoxGeometry(0.72, 0.2, 0.02), plastic(0x23262e), 0, 0.14, 0.335),
+        solid(new THREE.CylinderGeometry(0.05, 0.05, 0.1, 24), steel(), 0, 0.29), solid(new THREE.CylinderGeometry(0.34, 0.34, 0.03, 56), steel(), 0, 0.345),
+      ),
+      width: 1, height: 0.36,
+    };
+  },
+
   mechero: () => {
     const metal = steel();
     const gold = brass();

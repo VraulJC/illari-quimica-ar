@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { classify, formatScientific, hydrogenConcentration, indicatorColorName, pHFromHydrogen, universalIndicator, type Category } from '../src/chemistry';
 import { GestureReader, videoToScreen, wrapAngle, type Point } from '../src/gestures';
 import { CHALLENGE, DROPS, hintText, Level1, MAX_HINTS, SUBSTANCES, TARGET_ML } from '../src/level1';
-import { Basics, Precipitations } from '../src/basics';
+import { Basics, Gases, Precipitations } from '../src/basics';
+import { COOL_S, GASES, GasRun, type GasToolId } from '../src/gas';
 import { DROPS as TUBE_DROPS, type InstrumentId, Precipitation, REACTIONS } from '../src/precipitation';
 import { EXERCISES, HEAT_S, Mixture, percent, type ToolId } from '../src/mixture';
 import { grams } from '../src/practice';
@@ -476,5 +477,102 @@ describe('precipitación', () => {
     const half = run(new Precipitation(), ['plomo']);
     half.finish();
     for (const p of [series, new Precipitations(), bad, half]) expect((await buildReport(p, 'Ana')).length).toBeGreaterThan(1000);
+  });
+});
+
+describe('gases', () => {
+  const run = (g: GasRun, tools: GasToolId[]) => {
+    for (const tool of tools) {
+      const started = g.begin(tool);
+      expect(started).toBe(tool !== 'manguera');
+      for (let i = 0; i < 600 && g.active && !g.enough; i++) g.tick(0.05, 1);
+      g.end();
+    }
+    return g;
+  };
+  const cool = (g: GasRun) => { g.tick(COOL_S); return g; };
+  const close = (g: GasRun, correct = true) => {
+    for (const id of g.products) expect(g.store(id, id)).toBe(true);
+    g.calculate();
+    while (g.calculation) g.answer(g.calculation.options.find((o) => o.correct === correct)!);
+    return g;
+  };
+  /** Calienta hasta que no sale más gas, saca la manguera y recién entonces retira el mechero. */
+  const heat = (g: GasRun, seconds = 30, hose = true) => {
+    expect(g.begin('mechero')).toBe(true);
+    for (let t = 0; t < seconds; t += 0.05) g.tick(0.05);
+    if (hose) g.begin('manguera');
+    expect(g.active).toBe('mechero');
+    g.end();
+    return g;
+  };
+  const SETUP: GasToolId[] = ['clorato', 'manganeso', 'bagueta', 'balanza', 'tapon'];
+
+  it('en básico se obtiene, recoge y prueba cada gas', () => {
+    for (const { id, substances, test } of GASES) {
+      for (const order of [substances, [...substances].reverse()]) {
+        const g = new GasRun(id);
+        expect([g.canGrab('tapon'), g.canGrab('astilla')]).toEqual([false, false]);
+        run(g, [...order, 'tapon']);
+        expect([g.collected, g.step, g.ready]).toEqual([1, 3, false]);
+        run(g, ['astilla']);
+        expect([g.message, g.ready, g.canGrab('manguera')]).toEqual([test, true, false]);
+        close(g);
+        expect([g.complete, g.rightCalculations, g.calculations[0].options.length]).toEqual([true, 1, 3]);
+      }
+    }
+  });
+  it('en básico explica las mezclas equivocadas', () => {
+    const g = new GasRun('oxigeno');
+    expect([g.begin('acido'), g.message.includes('tóxico'), g.reveal]).toEqual([false, true, null]);
+    g.begin('zinc');
+    expect([g.message, g.reveal]).toEqual([GASES[0].hint, 'manganeso']);
+  });
+  it('en avanzado, bien hecho, rinde entre 93 y 99 %', () => {
+    for (let i = 0; i < 100; i++) {
+      const g = run(cool(heat(run(new GasRun(), ['balanza', ...SETUP]))), ['balanza']);
+      expect(g.slips).toEqual([]);
+      expect(g.theoreticalG).toBe(0.392);
+      expect(g.yielded!).toBeGreaterThan(0.93);
+      expect(g.yielded!).toBeLessThan(0.99);
+      close(g);
+      for (const c of g.calculations) expect(new Set(c.options.map((o) => o.text)).size).toBe(3);
+      expect(g.complete).toBe(true);
+    }
+  });
+  it('en avanzado cada error altera la masa', () => {
+    const fixed = () => new GasRun(null, () => 0.5);
+    const good = run(cool(heat(run(fixed(), SETUP))), ['balanza']).yielded!;
+    const cases: [string, GasRun][] = [
+      ['catalizador', run(cool(heat(run(fixed(), ['clorato', 'balanza', 'tapon']))), ['balanza'])],
+      ['mezclar', run(cool(heat(run(fixed(), SETUP.filter((t) => t !== 'bagueta')))), ['balanza'])],
+      ['incompleto', run(cool(heat(run(fixed(), SETUP), 2)), ['balanza'])],
+      ['succion', run(cool(heat(run(fixed(), SETUP), 30, false)), ['balanza'])],
+    ];
+    for (const [slip, g] of cases) expect([slip, g.slips, g.yielded! < good]).toEqual([slip, [slip], true]);
+    const hot = run(heat(run(fixed(), SETUP)), ['balanza']);
+    expect([hot.slips, hot.yielded! > good]).toEqual([['caliente'], true]);
+  });
+  it('en avanzado no deja seguir sin lo que después no se puede recuperar', () => {
+    const g = new GasRun();
+    expect(['mechero', 'tapon', 'bagueta', 'piceta'].map((t) => g.begin(t as GasToolId))).toEqual([false, false, false, false]);
+    run(g, ['clorato', 'balanza', 'manganeso', 'tapon']);
+    // Cambió el contenido: hay que pesar otra vez.
+    expect([g.beforeG, g.begin('mechero')]).toEqual([null, false]);
+    run(g, ['balanza']);
+    expect(g.begin('mechero')).toBe(true);
+  });
+  it('crea los reportes, completos y a medias', async () => {
+    const series = new Gases();
+    for (const { id, substances } of GASES) {
+      series.choose(id);
+      close(run(series.current, [...substances, 'tapon', 'astilla']));
+      series.next();
+    }
+    expect(series.phase).toBe('completo');
+    const bad = close(run(heat(run(new GasRun(), ['clorato', 'balanza', 'tapon']), 4, false), ['balanza']), false);
+    const half = run(new GasRun(), ['clorato']);
+    half.finish();
+    for (const p of [series, new Gases(), bad, half]) expect((await buildReport(p, 'Ana')).length).toBeGreaterThan(1000);
   });
 });

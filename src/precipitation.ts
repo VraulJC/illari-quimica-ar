@@ -1,5 +1,4 @@
-import { shuffle } from './materials';
-import { type Calculation, type Gauge, grams, number, Practice, round2 } from './practice';
+import { type Gauge, grams, number, percent, type Question, round2, Routine } from './practice';
 
 export type ReagentId = 'yoduro' | 'plomo' | 'cobre' | 'soda' | 'calcio' | 'carbonato';
 export type InstrumentId = ReagentId | 'vaso' | 'piceta' | 'bagueta' | 'mechero' | 'estufa';
@@ -29,7 +28,7 @@ export const RACKS: Record<'basico' | 'avanzado', InstrumentId[]> = {
 };
 
 export type ReactionId = 'amarillo' | 'azul' | 'blanco';
-export interface Reaction {
+export interface Reaction extends Question {
   id: ReactionId;
   name: string;
   solid: string;
@@ -38,10 +37,6 @@ export interface Reaction {
   goal: string;
   hint: string;
   equation: string;
-  question: string;
-  data: string;
-  method: string;
-  options: [string, string?][];
   /** Idea que queda al terminar. */
   idea: string;
 }
@@ -121,9 +116,8 @@ const UNWASHED_G = 0.12;
 const PBI2_G_MOL = 461;
 
 const some = (amount: number, total: number) => amount > 0 && amount < total;
-const percent = (part: number) => `${number(part * 100, 1)}\u00a0%`;
 
-export class Precipitation extends Practice {
+export class Precipitation extends Routine<InstrumentId, OutcomeId> {
   /** La reacción corta que se hace en básico. En avanzado siempre es la de PbI₂, completa. */
   readonly reaction: Reaction;
   /** mL de cada reactivo en el vaso. */
@@ -136,23 +130,15 @@ export class Precipitation extends Practice {
   dry = 0;
   /** Masa seca de PbI₂; null si aún no se pesa. */
   massG: number | null = null;
-  active: InstrumentId | null = null;
-  paused = false;
-  readonly stored = new Map<OutcomeId, OutcomeId>();
-  readonly misstored: { product: OutcomeId; slot: OutcomeId }[] = [];
-  /** Operaciones hechas, con su detalle. */
-  readonly used: string[] = [];
-  readonly wrong: { step: number; tool: InstrumentId }[] = [];
   /** Siempre se pierde algo de sólido en el papel. */
   private readonly recovery: number;
 
-  constructor(reaction: ReactionId | null = null, private readonly random: () => number = Math.random) {
-    super(reaction ? 'basico' : 'avanzado');
+  constructor(reaction: ReactionId | null = null, random: () => number = Math.random) {
+    super(reaction ? 'basico' : 'avanzado', OUTCOMES, random);
     this.reaction = REACTIONS.find((r) => r.id === (reaction ?? 'amarillo'))!;
     this.recovery = 0.93 + 0.04 * random();
   }
 
-  get step(): number { return this.used.length; }
   get goals(): string[] {
     return [this.reaction.goal, 'Agrega el reactivo que falta', 'Separa el sólido del líquido', 'Guarda cada producto en su lugar'];
   }
@@ -164,7 +150,6 @@ export class Precipitation extends Practice {
   get filtered(): boolean { return this.filter >= 1 && this.active !== 'vaso'; }
   get washed(): boolean { return this.washMl >= WASH_ML; }
   private get tested(): boolean { return this.reaction.reagents.every((id) => (this.drops.get(id) ?? 0) >= DROPS); }
-  /** Ya no queda nada por hacer sobre la mesa, salvo guardar. */
   get ready(): boolean { return this.mode === 'basico' ? this.filtered : this.massG !== null && this.tested; }
 
   canGrab(tool: InstrumentId): boolean {
@@ -181,25 +166,7 @@ export class Precipitation extends Practice {
     return this.wrong.filter((w) => w.step === this.step).length >= 2 ? this.reaction.reagents.find((id) => !this.full(id))! : null;
   }
 
-  begin(tool: InstrumentId): boolean {
-    if (this.active || !this.canGrab(tool)) return false;
-    const pending = this.pending;
-    if (pending && pending.tool !== tool) {
-      this.refused = true;
-      this.message = pending.text;
-      return false;
-    }
-    const problem = this.mode === 'basico' ? this.mistake(tool) : this.impossible(tool);
-    this.refused = problem !== null;
-    if (problem) {
-      this.message = problem;
-      this.wrong.push({ step: this.step, tool });
-      return false;
-    }
-    this.active = tool;
-    this.paused = false;
-    return true;
-  }
+  protected problem(tool: InstrumentId): string | null { return this.mode === 'basico' ? this.mistake(tool) : this.impossible(tool); }
 
   private mistake(tool: InstrumentId): string | null {
     if (this.step === 2) return tool === 'vaso' ? null : 'Ya se formó el sólido. Ahora toma el vaso y llévalo sobre el embudo.';
@@ -228,10 +195,7 @@ export class Precipitation extends Practice {
     }
   }
 
-  get unfinished(): boolean { return this.pending !== null; }
-
-  /** Acción que quedó a medias y debe completarse antes de usar otra cosa. */
-  private get pending(): { tool: InstrumentId; text: string } | null {
+  protected get pending(): { tool: InstrumentId; text: string } | null {
     for (const [id, ml] of this.poured) {
       if (some(ml, REAGENTS[id].ml)) return { tool: id, text: `Van ${Math.floor(ml)} de ${REAGENTS[id].ml} mL. Completa el ${REAGENTS[id].formula}.` };
     }
@@ -362,67 +326,22 @@ export class Precipitation extends Practice {
     return this.mode === 'basico' || this.massG !== null ? ['precipitado', 'filtrado'] : ['filtrado'];
   }
 
-  productName(id: OutcomeId): string { return OUTCOMES.find((o) => o.id === id)!.name; }
-
-  canTake(product: OutcomeId): boolean {
-    return this.phase === 'practica' && !this.active && this.products.includes(product) && (this.mode === 'avanzado' || !this.stored.has(product));
-  }
-
-  /** En básico cada producto solo entra en su lugar; en avanzado, en cualquiera que esté libre. */
-  store(product: OutcomeId, slot: OutcomeId): boolean {
-    if (!this.canTake(product) || [...this.stored].some(([p, s]) => s === slot && p !== product)) return false;
-    this.refused = this.mode === 'basico' && product !== slot;
-    if (this.refused) {
-      this.misstored.push({ product, slot });
-      this.message = OUTCOMES.find((o) => o.id === product)!.hint;
-      return false;
-    }
-    this.stored.set(product, slot);
-    this.message = this.mode === 'basico' ? `Guardaste: ${this.productName(product).toLowerCase()}.` : '';
-    if (this.allStored && this.mode === 'basico') this.calculate();
-    return true;
-  }
-
-  get allStored(): boolean { return this.ready && this.products.every((p) => this.stored.has(p)); }
-
-  calculate(): void {
-    if (!this.allStored || this.phase !== 'practica') return;
-    this.phase = 'calculo';
-    this.message = '';
-    this.calculations = this.mode === 'basico' ? [this.ask(this.reaction)] : this.fullCalculations();
-  }
-
-  override finish(): void {
-    this.active = null;
-    super.finish();
-  }
-
-  // ---------- Preguntas ----------
-
-  private ask({ question, data, method, options }: Pick<Reaction, 'question' | 'data' | 'method' | 'options'>): Calculation {
-    // Con algunas masas dos opciones darían el mismo número: se usa la siguiente.
-    const distinct = options.filter(([text], i) => options.findIndex(([t]) => t === text) === i).slice(0, 3);
-    return {
-      question, data, method, wrong: [], done: false,
-      options: shuffle(distinct.map(([text, feedback]) => ({ text, correct: !feedback, feedback: feedback ?? '' })), this.random),
-    };
-  }
-
   /** Masa de PbI₂ que corresponde a los 15 mL de KI del procedimiento. */
   get theoreticalG(): number { return round2((REAGENTS.yoduro.ml * REAGENTS.yoduro.molar * PBI2_G_MOL) / 2 / 1000); }
   /** Rendimiento según la masa pesada, de 0 a 1. */
   get yielded(): number | null { return this.massG === null ? null : this.massG / this.theoreticalG; }
 
-  private fullCalculations(): Calculation[] {
+  protected questions(): Question[] {
+    if (this.mode === 'basico') return [this.reaction];
     const t = this.theoreticalG;
     const m = this.massG!;
     return [
-      this.ask({
+      {
         question: '¿Cuál era el reactivo limitante?', data: 'El filtrado se puso amarillo con KI y no cambió con Pb(NO₃)₂.',
         method: 'Al agregar KI se formó más PbI₂: en el filtrado sobraba Pb²⁺ y el KI se había acabado',
         options: [['KI'], ['Pb(NO₃)₂', 'Ese sobraba: reaccionó cuando recibió más KI.'], ['Ninguno', 'Si se hubieran acabado los dos, ningún tubo habría cambiado.']],
-      }),
-      this.ask({
+      },
+      {
         question: '¿Cuánto PbI₂ se podía formar como máximo?', data: 'KI: 15 mL × 0,5 mol/L = 7,5 mmol. Se usan 2 KI por cada PbI₂ (461 g/mol).',
         method: `7,5 mmol ÷ 2 × 461 g/mol = ${grams(t)}`,
         options: [
@@ -430,8 +349,8 @@ export class Precipitation extends Practice {
           [grams(round2(t * 2)), 'Falta dividir entre 2: cada PbI₂ necesita 2 KI.'],
           [grams(round2(t * 4)), 'Es al revés: se divide entre 2, no se multiplica.'],
         ],
-      }),
-      this.ask({
+      },
+      {
         question: '¿Cuál fue el rendimiento?', data: `Obtenido: ${grams(m)}. Máximo posible: ${grams(t)}.`,
         method: `${grams(m)} ÷ ${grams(t)} × 100 = ${percent(m / t)}`,
         options: [
@@ -440,7 +359,7 @@ export class Precipitation extends Practice {
           [percent((t - m) / t), 'Esa es la parte que faltó, no la que se obtuvo.'],
           [percent(m / (m + t)), 'Se divide entre la masa máxima, no entre la suma.'],
         ],
-      }),
+      },
     ];
   }
 

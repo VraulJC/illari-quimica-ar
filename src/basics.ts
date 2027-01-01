@@ -1,3 +1,4 @@
+import { GASES, type GasId, GasRun } from './gas';
 import type { Mode } from './materials';
 import { EXERCISES, type ExerciseId, Mixture } from './mixture';
 import { Precipitation, REACTIONS, type ReactionId } from './precipitation';
@@ -53,4 +54,8 @@ export class Basics extends Series<ExerciseId, Mixture> {
 
 export class Precipitations extends Series<ReactionId, Precipitation> {
   constructor(random: () => number = Math.random) { super(REACTIONS.map((r) => r.id), (id) => new Precipitation(id, random)); }
+}
+
+export class Gases extends Series<GasId, GasRun> {
+  constructor(random: () => number = Math.random) { super(GASES.map((g) => g.id), (id) => new GasRun(id, random)); }
 }

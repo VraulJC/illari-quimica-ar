@@ -104,6 +104,50 @@ export function grains(): THREE.CanvasTexture {
   return map;
 }
 
+/** Burbujas que suben desde un punto. */
+export class Bubbles {
+  readonly mesh: THREE.InstancedMesh;
+  private readonly seeds = Array.from({ length: 46 }, () => [Math.random(), Math.random() * Math.PI * 2, Math.random(), 0.5 + Math.random()]);
+  private readonly dummy = new THREE.Object3D();
+
+  constructor() {
+    this.mesh = new THREE.InstancedMesh(
+      new THREE.SphereGeometry(0.022, 10, 8),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.72, depthWrite: false }), this.seeds.length);
+    this.mesh.renderOrder = 4;
+    this.mesh.frustumCulled = false;
+    this.mesh.visible = false;
+  }
+
+  show(at: THREE.Vector3, radius: number, height: number, time: number, strength: number): void {
+    this.mesh.visible = strength > 0.02;
+    this.seeds.forEach(([r, angle, phase, size], i) => {
+      const rise = (phase + time * (0.55 + size * 0.5)) % 1;
+      const d = Math.sqrt(r) * radius;
+      this.dummy.position.set(at.x + Math.cos(angle) * d + Math.sin(time * 6 + i) * 0.008, at.y + rise * height, at.z + Math.sin(angle) * d);
+      this.dummy.scale.setScalar(i / this.seeds.length < strength ? size * (0.6 + rise * 0.6) : 0);
+      this.dummy.updateMatrix();
+      this.mesh.setMatrixAt(i, this.dummy.matrix);
+    });
+    this.mesh.instanceMatrix.needsUpdate = true;
+  }
+}
+
+/** Llama: azul la del mechero; `wood`, la de una astilla. */
+export function buildFlame(wood = false): THREE.Group {
+  const flame = new THREE.Group();
+  const cone = (radius: number, height: number, color: number, opacity: number) => {
+    const m = mesh(
+      new THREE.LatheGeometry(v2([[radius * 0.7, 0], [radius, height * 0.18], [radius * 0.72, height * 0.55], [radius * 0.25, height * 0.88], [0, height]]), 24),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }), 8);
+    flame.add(m);
+  };
+  cone(0.085, 0.34, wood ? 0xff8a1e : 0x3a6dff, 0.75);
+  cone(0.045, 0.17, wood ? 0xffe9a0 : 0x9fe4ff, 0.9);
+  flame.visible = false;
+  return flame;
+}
+
 /** Montón de polvo o granos. */
 export function buildSolid(texture: THREE.Texture, profile: number[][]): Solid {
   const m: Solid = new THREE.Mesh(

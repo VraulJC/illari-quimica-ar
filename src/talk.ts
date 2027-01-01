@@ -1,5 +1,5 @@
 import type { Series } from './basics';
-import type { Practice } from './practice';
+import type { Practice, Routine } from './practice';
 
 /** Lo que dice el panel. */
 export interface Talk {
@@ -43,6 +43,56 @@ export function talkCalculation(practice: Practice, { act, finishButton, onCompl
       finishButton(),
     ],
   };
+}
+
+interface RoutineText {
+  /** Mientras se usa algo. */
+  working: Omit<Talk, 'actions'> | null;
+  /** Al empezar el nivel avanzado. */
+  start: Omit<Talk, 'actions'>;
+  /** Cómo hacer el paso actual, en básico. */
+  help: string;
+  /** El resultado del nivel avanzado. */
+  result(): Omit<Talk, 'actions' | 'numbers'>;
+}
+
+/** Una práctica de principio a fin: usar, guardar, responder y cerrar. */
+export function talkRoutine<T extends string, P extends string>(
+  run: Routine<T, P> & { reveal: string | null }, { working, start, help, result }: RoutineText, context: Context,
+): Talk {
+  const { student, act, finishButton, closing } = context;
+  const { phase, step, message, refused, goals } = run;
+  const advanced = run.mode === 'avanzado';
+  const actions = [finishButton()];
+  if (phase === 'practica' && run.active) return working!;
+  if (phase === 'practica') {
+    if (run.ready) {
+      const left = run.products.filter((p) => !run.stored.has(p)).map((id) => run.productName(id).toLowerCase());
+      if (!left.length) {
+        return { title: 'Todo está guardado', body: 'Puedes cambiar algo de lugar antes de seguir.', actions: [act('Ir a los cálculos', () => run.calculate(), 'primary wide'), ...actions] };
+      }
+      return {
+        title: refused ? 'Ese no es su lugar' : advanced ? 'Guarda los productos en el estante vacío' : `${goals.length} de ${goals.length}. ${goals.at(-1)}`,
+        body: refused ? message : `${message} Falta guardar: ${list(left)}.`.trim(),
+        actions,
+      };
+    }
+    if (refused && run.unfinished) return { title: 'Falta terminar el paso anterior', body: message, actions };
+    if (advanced) return { title: refused ? 'Eso no sirve ahora' : step ? '¿Qué sigue?' : start.title, body: message || start.body, actions };
+    if (refused) return { title: 'Prueba con otra cosa', body: `${message}${run.reveal ? ' El nombre correcto está iluminado.' : ''}`, actions };
+    return { title: `${step + 1} de ${goals.length}. ${goals[step]}`, body: `${message} ${help}`.trim(), actions };
+  }
+  const question = talkCalculation(run, context);
+  if (question) return question;
+  if (!run.complete) {
+    const last = run.used.at(-1);
+    return {
+      title: `${student}, la práctica quedó sin terminar`,
+      body: `${last ? `Lo último que hiciste fue: ${last}. ` : ''}El reporte indica lo que faltó.`,
+      actions: closing(),
+    };
+  }
+  return { ...result(), numbers: `Cálculos correctos: ${run.rightCalculations} de ${run.calculations.length}`, actions: closing() };
 }
 
 interface SeriesText<Id extends string, Run> {
