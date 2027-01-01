@@ -233,7 +233,25 @@ let wakeLock: WakeLockSentinel | null = null;
 
 const video = $<HTMLVideoElement>('camera');
 const canvas = $<HTMLCanvasElement>('scene');
-const status = (text: string) => { if ($('hand-status').textContent !== text) $('hand-status').textContent = text; };
+/** Símbolo de la mano. El texto solo lo leen los lectores de pantalla. */
+const HAND = {
+  cargando: ['mano', 'Preparando la cámara'],
+  buscando: ['mano', 'Muestra una mano'],
+  lejos: ['mano', 'Aleja la mano: debe verse entera'],
+  cerrada: ['pinza', 'Abre la mano'],
+  vista: ['mano', 'Mano detectada'],
+  pinza: ['pinza', 'Dedos juntos'],
+  tomado: ['puno', 'En la mano'],
+} as const;
+function status(state: keyof typeof HAND | null): void {
+  const box = $('hand');
+  if (box.dataset.state === (state ?? '')) return;
+  box.dataset.state = state ?? '';
+  box.hidden = !state;
+  const [icon, text] = state ? HAND[state] : ['mano', ''];
+  $('hand-icon').setAttribute('href', `#i-${icon}`);
+  $('hand-status').textContent = text;
+}
 
 async function keepAwake(): Promise<void> {
   try {
@@ -292,7 +310,7 @@ async function enter(id: ActivityId, withHands: boolean): Promise<void> {
 }
 
 async function startCamera(facing: 'environment' | 'user'): Promise<void> {
-  status('Preparando la cámara…');
+  status('cargando');
   const flip = $<HTMLButtonElement>('flip');
   flip.disabled = true;
   try {
@@ -326,7 +344,7 @@ function stopCamera(): void {
   lab?.release();
   $('cursor').hidden = true;
   $('flip').hidden = true;
-  status('');
+  status(null);
 }
 
 function exit(): void {
@@ -393,7 +411,9 @@ function loop(now: number): void {
   if (!running || !lab) return;
   const dt = Math.min(0.05, (now - previous) / 1000);
   previous = now;
+  const started = performance.now();
   if (useHands && tracker) followHand(now);
+  lab.busy = (performance.now() - started) / 1000;
   lab.update(dt);
   if (progress() !== shownProgress) {
     confirming = false;
@@ -416,7 +436,7 @@ function followHand(now: number): void {
     // Si estaba abierta y se pierde un instante, al reaparecer cerrada todavía puede agarrar.
     if (now - handSeen > 1500) armed = false;
     // Pasado un rato, lo más común es que la mano esté demasiado cerca.
-    status(now - handSeen > 5000 ? 'Aleja la mano: que se vea entera' : 'Muestra una mano');
+    status(now - handSeen > 5000 ? 'lejos' : 'buscando');
     return;
   }
   handSeen = now;
@@ -424,17 +444,17 @@ function followHand(now: number): void {
   cursor.classList.toggle('pinching', hand.pinching);
   if (!hand.pinching) armed = true;
   if (hand.pinching && !wasPinching && armed) {
-    const target = document.elementFromPoint(hand.x, hand.y);
+    const target = document.elementFromPoint(hand.x, hand.y)?.closest('button');
     // Salir y girar la cámara quedan para el dedo: cerca del borde se tocarían sin querer.
-    if (target?.closest('#exit, #flip')) { /* nada */ }
-    else if (target instanceof HTMLButtonElement) target.click();
+    if (target?.matches('#exit, #flip')) { /* nada */ }
+    else if (target) target.click();
     else grab(hand.x, hand.y, hand.roll);
   } else if (!hand.pinching && wasPinching) {
     lab!.drop();
   }
   wasPinching = hand.pinching;
   lab!.move(hand.x, hand.y, hand.roll);
-  status(lab!.holding ? 'En la mano' : armed ? 'Mano detectada' : 'Abre la mano');
+  status(lab!.holding ? 'tomado' : !armed ? 'cerrada' : hand.pinching ? 'pinza' : 'vista');
 }
 
 // ---------- Panel ----------

@@ -99,7 +99,6 @@ export class Storeroom extends Stage {
     for (const { plate } of this.slots) {
       plate.removeFromParent();
       plate.geometry.dispose();
-      plate.material.map?.dispose();
       plate.material.dispose();
     }
     this.slots = slots.map(({ id, name }, i) => {

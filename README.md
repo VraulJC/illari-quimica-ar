@@ -27,6 +27,8 @@ App web para Android que enseña química básica. El laboratorio 3D aparece sob
 
 La imagen de la cámara se procesa en el teléfono.
 
+Los íconos son de [Phosphor Icons](https://phosphoricons.com), con licencia MIT.
+
 ## Desarrollo
 
 Requiere Node 22.

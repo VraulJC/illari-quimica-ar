@@ -282,7 +282,6 @@ export class GasLab extends WorkBench<GasRun> {
     if (text === this.shownReading) return;
     this.shownReading = text;
     if (this.reading) {
-      this.reading.material.map?.dispose();
       this.reading.material.dispose();
       this.reading.geometry.dispose();
       this.reading.removeFromParent();

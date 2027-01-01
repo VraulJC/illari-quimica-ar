@@ -8,6 +8,15 @@
     <title>Illari OpenLab: laboratorio de química</title>
   </head>
   <body>
+    <!-- Íconos de Phosphor Icons, licencia MIT, © 2023 Phosphor Icons. -->
+    <svg hidden aria-hidden="true">
+      <symbol id="i-mano" viewBox="0 0 256 256"><path d="M216,104v48a88,88,0,0,1-176,0V64a16,16,0,0,1,32,0v56a8,8,0,0,0,16,0V32a16,16,0,0,1,32,0v80a8,8,0,0,0,16,0V48a16,16,0,0,1,32,0v80.67A48.08,48.08,0,0,0,128,176a8,8,0,0,0,16,0,32,32,0,0,1,32-32,8,8,0,0,0,8-8V104a16,16,0,0,1,32,0Z" /></symbol>
+      <symbol id="i-pinza" viewBox="0 0 256 256"><path d="M216,104v48a88,88,0,0,1-176,0V136a16,16,0,0,1,32,0v8a8,8,0,0,0,16,0V88a16,16,0,0,1,32,0v16a8,8,0,0,0,16,0V88a16,16,0,0,1,32,0v16a8,8,0,0,0,16,0,16,16,0,0,1,32,0Z" /></symbol>
+      <symbol id="i-puno" viewBox="0 0 256 256"><path d="M232,120v8A104,104,0,0,1,127.63,232c-54-.19-98-42.06-103.12-94.78a4,4,0,0,1,5.56-4A35.94,35.94,0,0,0,72,122.59a35.92,35.92,0,0,0,53.94,2.33,40.36,40.36,0,0,0,12.87,13A47.94,47.94,0,0,0,120,176a8,8,0,0,0,8.67,8,8.21,8.21,0,0,0,7.33-8.26A32,32,0,0,1,168,144a8,8,0,0,0,8-8.53,8.18,8.18,0,0,0-8.25-7.47H160a24,24,0,0,1-24-24V88h64A32,32,0,0,1,232,120ZM44.73,120C55.57,119.6,64,110.37,64,99.52v-23C64,65.63,55.57,56.4,44.73,56A20,20,0,0,0,24,76v24A20,20,0,0,0,44.73,120Zm56,0c10.84-.39,19.27-9.62,19.27-20.47v-47c0-10.85-8.43-20.08-19.27-20.47A20,20,0,0,0,80,52v48A20,20,0,0,0,100.73,120ZM176,52a20,20,0,0,0-20.73-20C144.43,32.4,136,41.63,136,52.48V72h36a4,4,0,0,0,4-4Z" /></symbol>
+      <symbol id="i-salir" viewBox="0 0 256 256"><path d="M124,216a12,12,0,0,1-12,12H48a12,12,0,0,1-12-12V40A12,12,0,0,1,48,28h64a12,12,0,0,1,0,24H60V204h52A12,12,0,0,1,124,216Zm108.49-96.49-40-40a12,12,0,0,0-17,17L195,116H112a12,12,0,0,0,0,24h83l-19.52,19.51a12,12,0,0,0,17,17l40-40A12,12,0,0,0,232.49,119.51Z" /></symbol>
+      <symbol id="i-ayuda" viewBox="0 0 256 256"><path d="M144,180a16,16,0,1,1-16-16A16,16,0,0,1,144,180Zm92-52A108,108,0,1,1,128,20,108.12,108.12,0,0,1,236,128Zm-24,0a84,84,0,1,0-84,84A84.09,84.09,0,0,0,212,128ZM128,64c-24.26,0-44,17.94-44,40v4a12,12,0,0,0,24,0v-4c0-8.82,9-16,20-16s20,7.18,20,16-9,16-20,16a12,12,0,0,0-12,12v8a12,12,0,0,0,23.73,2.56C158.31,137.88,172,122.37,172,104,172,81.94,152.26,64,128,64Z" /></symbol>
+      <symbol id="i-girar" viewBox="0 0 256 256"><path d="M208,52H182.42L170,33.34A12,12,0,0,0,160,28H96a12,12,0,0,0-10,5.34L73.57,52H48A28,28,0,0,0,20,80V192a28,28,0,0,0,28,28H208a28,28,0,0,0,28-28V80A28,28,0,0,0,208,52Zm4,140a4,4,0,0,1-4,4H48a4,4,0,0,1-4-4V80a4,4,0,0,1,4-4H80a12,12,0,0,0,10-5.34L102.42,52h51.15L166,70.66A12,12,0,0,0,176,76h32a4,4,0,0,1,4,4Zm-32-92v20a12,12,0,0,1-12,12H148a12,12,0,0,1-7.76-21.14,28.07,28.07,0,0,0-29,2.73A12,12,0,0,1,96.79,94.4a52.28,52.28,0,0,1,61.14-.91A12,12,0,0,1,180,100Zm-18.41,52.8a12,12,0,0,1-2.38,16.8,51.71,51.71,0,0,1-31.13,10.34,52.3,52.3,0,0,1-30-9.44A12,12,0,0,1,76,164V144a12,12,0,0,1,12-12h20a12,12,0,0,1,7.76,21.14,28.07,28.07,0,0,0,29-2.73A12,12,0,0,1,161.59,152.8Z" /></symbol>
+    </svg>
     <main id="home">
       <header>
         <h1><img src="logo.png" alt="Illari OpenLab" width="757" height="324" /></h1>
@@ -28,7 +37,7 @@
       <section id="guide">
         <div id="where">
           <div id="room" aria-live="polite"></div>
-          <button id="leave" type="button">Salir</button>
+          <button id="leave" type="button" class="square" aria-label="Salir" title="Salir"><svg class="icon" aria-hidden="true"><use href="#i-salir" /></svg></button>
         </div>
         <div id="pad" role="group" aria-label="Mover">
           <button type="button" data-go="arriba" aria-label="Arriba"></button>
@@ -66,13 +75,14 @@
 
     <div id="lab" hidden>
       <video id="camera" playsinline muted></video>
+      <canvas id="plates" aria-hidden="true"></canvas>
       <canvas id="scene"></canvas>
       <div id="cursor" hidden></div>
       <div id="bar">
-        <button id="exit" type="button">Salir</button>
-        <p id="hand-status" role="status"></p>
-        <button id="help" type="button" aria-expanded="false" aria-controls="reaction">Ayuda</button>
-        <button id="flip" type="button" aria-label="Girar cámara" hidden>Girar</button>
+        <button id="exit" type="button" class="square" aria-label="Salir de la sala" title="Salir de la sala"><svg class="icon" aria-hidden="true"><use href="#i-salir" /></svg></button>
+        <p id="hand" hidden><svg class="icon" aria-hidden="true"><use id="hand-icon" href="#i-mano" /></svg><span id="hand-status" role="status"></span></p>
+        <button id="help" type="button" class="square" aria-label="Ayuda: reacción química" title="Ayuda" aria-expanded="false" aria-controls="reaction"><svg class="icon" aria-hidden="true"><use href="#i-ayuda" /></svg></button>
+        <button id="flip" type="button" class="square" aria-label="Cambiar de cámara" title="Cambiar de cámara" hidden><svg class="icon" aria-hidden="true"><use href="#i-girar" /></svg></button>
       </div>
       <section id="reaction" aria-live="polite" hidden></section>
       <section id="panel">

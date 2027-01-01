@@ -320,29 +320,48 @@ export function buildEquipment(id: string, size: number): Equipment {
   return { object: group(object), width: width * scale, height: height * scale };
 }
 
-/** Placa con el nombre, para el borde del estante. */
-export function buildPlate(name: string, width: number, height: number, most = 100): THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> {
+/** Lo que dice una placa. `most` es el alto máximo de la letra: 400 equivale a una unidad de la escena. */
+export interface PlateText { name: string; width: number; height: number; most: number }
+
+/** Dibuja la placa centrada en el origen. Una unidad del lienzo es una unidad de la escena. */
+export function drawPlate(ctx: CanvasRenderingContext2D, { name, width, height, most }: PlateText, color: string): void {
   const k = 400;
-  const map = paint(width * k, height * k, (ctx) => {
-    const w = width * k;
-    const h = height * k;
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.roundRect(0, 0, w, h, 22);
-    ctx.fill();
-    ctx.fillStyle = '#08090c';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    const words = name.split(' ');
-    const lines = words.length > 1 ? [words[0], words.slice(1).join(' ')] : words;
-    let size = lines.length > 1 ? 76 : most;
-    ctx.font = `700 ${size}px ${FONT}`;
-    const widest = Math.max(...lines.map((l) => ctx.measureText(l).width));
-    size *= Math.min(1, (w - 30) / widest);
-    ctx.font = `700 ${size}px ${FONT}`;
-    lines.forEach((line, i) => ctx.fillText(line, w / 2, h / 2 + 4 + (i - (lines.length - 1) / 2) * size * 0.93));
-  });
-  return new THREE.Mesh(
-    new THREE.PlaneGeometry(width, height), new THREE.MeshBasicMaterial({ map, transparent: true, toneMapped: false }));
+  const [w, h] = [width * k, height * k];
+  ctx.save();
+  ctx.scale(1 / k, 1 / k);
+  ctx.fillStyle = color;
+  // Un poco más grande que el hueco, para que no quede un borde vacío.
+  ctx.beginPath();
+  ctx.roundRect(-w / 2 - 1, -h / 2 - 1, w + 2, h + 2, 23);
+  ctx.fill();
+  ctx.fillStyle = '#08090c';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const words = name.split(' ');
+  const lines = words.length > 1 ? [words[0], words.slice(1).join(' ')] : words;
+  let size = lines.length > 1 ? 76 : most;
+  ctx.font = `700 ${size}px ${FONT}`;
+  const widest = Math.max(...lines.map((l) => ctx.measureText(l).width));
+  size *= Math.min(1, (w - 30) / widest);
+  ctx.font = `700 ${size}px ${FONT}`;
+  lines.forEach((line, i) => ctx.fillText(line, 0, 4 + (i - (lines.length - 1) / 2) * size * 0.93));
+  ctx.restore();
 }
 
+/** Placa con el nombre, para el borde del estante: un hueco en la escena por el que se ve `drawPlate`. */
+export function buildPlate(name: string, width: number, height: number, most = 100): THREE.Mesh<THREE.ShapeGeometry, THREE.MeshBasicMaterial> {
+  const r = 0.055;
+  const [x, y] = [width / 2, height / 2];
+  const shape = new THREE.Shape();
+  shape.moveTo(r - x, -y);
+  shape.lineTo(x - r, -y).absarc(x - r, r - y, r, -Math.PI / 2, 0, false);
+  shape.lineTo(x, y - r).absarc(x - r, y - r, r, 0, Math.PI / 2, false);
+  shape.lineTo(r - x, y).absarc(r - x, y - r, r, Math.PI / 2, Math.PI, false);
+  shape.lineTo(-x, r - y).absarc(r - x, r - y, r, Math.PI, 1.5 * Math.PI, false);
+  const plate = new THREE.Mesh(
+    new THREE.ShapeGeometry(shape, 5),
+    // Reemplaza lo que haya por transparencia total; el color solo lo usa `drawPlate`.
+    new THREE.MeshBasicMaterial({ opacity: 0, blending: THREE.NoBlending, premultipliedAlpha: true, toneMapped: false }));
+  plate.userData.plate = { name, width, height, most } satisfies PlateText;
+  return plate;
+}
