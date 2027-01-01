@@ -270,6 +270,8 @@ async function enter(id: ActivityId, withHands: boolean): Promise<void> {
   level = new Level1();
   restart();
   helping = false;
+  folded = true;
+  asking = '';
   $('lab').dataset.activity = id;
   notice = '';
   useHands = false;
@@ -339,12 +341,15 @@ function exit(): void {
   demo?.wake();
 }
 
+const low = matchMedia('(orientation: landscape) and (max-height: 600px)');
+
 function layout(): void {
   if (!lab || !running) return;
   const panel = $('panel').getBoundingClientRect();
   const side = panel.left > 0;
   lab.resize(innerWidth, innerHeight, {
-    top: $('bar').getBoundingClientRect().bottom + 8,
+    // En horizontal los botones quedan en las esquinas: lo demás puede subir entre ellos.
+    top: low.matches ? 10 : $('bar').getBoundingClientRect().bottom + 8,
     right: side ? panel.width : 0,
     bottom: side ? 0 : panel.height,
   });
@@ -447,7 +452,9 @@ const list = (names: string[]) => new Intl.ListFormat('es').format(names);
 /** Se pidió finalizar y falta confirmarlo. */
 let confirming = false;
 
-const finishButton = () => act('Finalizar práctica', () => { confirming = true; }, 'half');
+/** Opciones que pueden esperar: no hacen que el menú se despliegue. */
+const optional = (node: HTMLButtonElement) => { node.dataset.optional = ''; return node; };
+const finishButton = () => optional(act('Finalizar práctica', () => { confirming = true; }, 'half'));
 
 function talkConfirm(): Talk {
   return {
@@ -612,7 +619,7 @@ function talk(): Talk {
     return {
       title: `${capitalize(current!.name)}: vierte 50 mL`,
       body: `${current!.detail}. Sigue hasta la marca más alta del vaso.`,
-      actions: [act('Vaciar y elegir otra', () => level.empty())],
+      actions: [optional(act('Vaciar y elegir otra', () => level.empty()))],
     };
   }
   if (phase === 'predecir') {
@@ -699,6 +706,22 @@ function renderHelp(): void {
   $('reaction').replaceChildren(...parts);
 }
 
+/** Menú plegado: solo una franja con la indicación, para que los materiales se vean más grandes. */
+let folded = true;
+/** Lo último que esperaba una respuesta; vacío si no hay nada que elegir. */
+let asking = '';
+
+function renderFold(title: string, actions: HTMLButtonElement[]): void {
+  const asked = actions.some((a) => a.dataset.optional === undefined) ? title : '';
+  if (asked !== asking) folded = !asked;
+  asking = asked;
+  $('lab').classList.toggle('folded', folded);
+  $('fold').setAttribute('aria-expanded', String(!folded));
+  $('fold').setAttribute('aria-label', folded ? 'Desplegar menú' : 'Plegar menú');
+}
+
+function toggleFold(): void { folded = !folded; renderPanel(); }
+
 function renderPanel(): void {
   shownProgress = progress();
   const { title, body, numbers, actions = [] } = talk();
@@ -706,6 +729,7 @@ function renderPanel(): void {
   if (numbers) message.push(el('p', numbers, 'numbers'));
   $('message').replaceChildren(...message);
   $('actions').replaceChildren(...actions);
+  renderFold(title, actions);
   renderScale();
   renderGauge();
   renderHelp();
@@ -780,6 +804,8 @@ $('who-form').onsubmit = (e) => {
   void enter(pending, data.get('control') === 'manos');
 };
 $('exit').onclick = exit;
+$('fold').onclick = toggleFold;
+$('message').onclick = () => { if (folded) toggleFold(); };
 $('help').onclick = () => { helping = !helping; renderHelp(); };
 $('flip').onclick = () => void startCamera(tracker?.facing === 'user' ? 'environment' : 'user');
 addEventListener('resize', () => { layout(); if (!$('campus').hidden) campus?.resize(); });

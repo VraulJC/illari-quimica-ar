@@ -134,7 +134,17 @@ button:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
   display: flex; flex-direction: column; gap: 6px;
 }
 #lab:not([data-activity='acidos']) #panel { min-height: 110px; }
-#message { flex: 1; }
+#fold { position: absolute; top: 0; right: 0; width: 48px; height: 46px; min-height: 0; padding: 0; display: grid; place-items: center; background: none; color: var(--blue); }
+#fold::before { content: ''; width: 18px; height: 11px; background: currentColor; clip-path: polygon(0 0, 18% 0, 50% 68%, 82% 0, 100% 0, 50% 100%); }
+.folded #fold::before { rotate: 180deg; }
+#message { flex: 1; padding-right: 36px; }
+/* Plegado: el alto no cambia con el texto, para que los materiales no salten. */
+#lab.folded #panel { min-height: 0; height: calc(62px + max(8px, env(safe-area-inset-bottom))); padding-block: 8px 0; gap: 3px; }
+.folded #actions, .folded #scale, .folded #message .numbers { display: none; }
+.folded #message { flex: none; cursor: pointer; }
+.folded #message h2 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.folded #message p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; line-height: 1.25; }
+.folded #panel:has(#gauge:not([hidden])) #message p { display: none; }
 #message h2 { text-wrap: balance; font-family: var(--title); color: var(--blue); font-size: 15px; font-weight: 700; line-height: 1.2; }
 #message p { margin-top: 2px; font-size: 14px; line-height: 1.3; color: var(--muted); text-wrap: pretty; }
 #message p.numbers { color: var(--text); }
@@ -151,7 +161,7 @@ button:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
 #gauge .track::after { content: ''; position: absolute; inset: 0 auto 0 var(--mark); width: 4px; margin-left: -2px; background: var(--blue); }
 #gauge[data-state='listo'] .track::before { background: #1e7b34; }
 #gauge[data-state='exceso'] .track::before { background: #b3261e; }
-#scale { position: relative; height: 29px; }
+#scale { position: relative; height: 29px; margin-right: 36px; }
 #scale .track { height: 12px; border-radius: 6px; background: var(--escala); }
 #scale .ends { display: flex; justify-content: space-between; font-size: 13px; line-height: 1.2; font-weight: 500; color: var(--text); margin-top: 2px; }
 #scale .mark {
@@ -180,7 +190,13 @@ button:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
   #who fieldset b { font-size: 16px; }
   #who .buttons { grid-column: 1 / -1; margin-top: 0; padding-block: 6px 12px; }
   #who .buttons button { min-height: 42px; }
-  #panel { inset: 0 0 0 auto; width: 210px; overflow-y: auto; }
-  #bar { right: 210px; }
-  #reaction { right: 222px; max-width: min(330px, 100% - 234px); }
+  #lab:not(.folded) #panel { inset: 0 0 0 auto; width: 210px; overflow-y: auto; }
+  #lab:not(.folded) #bar { right: 210px; }
+  #lab:not(.folded) #reaction { right: 222px; max-width: min(330px, 100% - 234px); }
+  #scale .ends { font-size: 11px; }
+  #lab.folded #panel { flex-direction: row; align-items: center; gap: 16px; height: calc(42px + max(4px, env(safe-area-inset-bottom))); padding-block: 2px 0; }
+  .folded #message { flex: 1; min-width: 0; }
+  .folded #message p { margin-top: 0; -webkit-line-clamp: 1; }
+  .folded #gauge { flex: 1; margin-right: 36px; }
+  .folded #panel:has(#gauge:not([hidden])) #message { padding-right: 0; }
 }
