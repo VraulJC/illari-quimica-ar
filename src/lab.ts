@@ -34,6 +34,8 @@ interface Held {
   roll: number;
 }
 
+interface Bubble { mesh: THREE.Mesh<THREE.SphereGeometry, THREE.MeshStandardMaterial>; speed: number; phase: number; life: number }
+
 export interface Insets { top: number; right: number; bottom: number }
 
 export class Lab {
@@ -51,6 +53,8 @@ export class Lab {
   private dropTimer = 0;
   private shownLevel = 0;
   private readonly shownColor = new THREE.Color();
+  private readonly bubbles: Bubble[] = [];
+  private readonly calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   constructor(canvas: HTMLCanvasElement, private readonly level: () => Level1) {
     this.renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
@@ -65,7 +69,7 @@ export class Lab {
     this.buildFurniture();
     SUBSTANCES.forEach((s, i) => {
       const home = new THREE.Vector3(COLUMNS[i % 3], SHELVES[Math.floor(i / 3)] + BOTTLE_HALF, 0);
-      this.addItem(s.id, buildBottle(s.label, toColor(s.color)), home, toColor(s.color));
+      this.addItem(s.id, buildBottle(s.id, s.label, toColor(s.color)), home, toColor(s.color));
     });
     this.addItem(DROPPER_ID, buildDropper(), new THREE.Vector3(-1.25, 0.62, PLANE_Z), toColor([60, 130, 70]));
 
@@ -92,7 +96,7 @@ export class Lab {
   }
 
   private buildFurniture(): void {
-    const wood = new THREE.MeshStandardMaterial({ color: 0xb98a5e, roughness: 0.7 });
+    const wood = new THREE.MeshStandardMaterial({ color: 0xd9a066, roughness: 0.7 });
     for (const y of SHELVES) {
       const shelf = new THREE.Mesh(new THREE.BoxGeometry(3.9, 0.09, 0.75), wood);
       shelf.position.set(0, y - 0.045, 0);
@@ -232,6 +236,7 @@ export class Lab {
       if (held) this.transfer(item, dt, callbacks);
     }
     this.updateLiquid(dt);
+    this.updateBubbles(dt);
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -258,6 +263,33 @@ export class Lab {
     onPour(item.id, POUR_ML_PER_S * dt);
   }
 
+  /** Burbujas que suben desde el vaso, del color del líquido. */
+  bubble(count: number): void {
+    if (this.calm) return;
+    for (let i = 0; i < count; i++) {
+      const mesh = new THREE.Mesh(BUBBLE, new THREE.MeshStandardMaterial({ color: this.shownColor, transparent: true, roughness: 0.1 }));
+      mesh.scale.setScalar(0.4 + Math.random());
+      mesh.position.set(
+        BEAKER.x + (Math.random() - 0.5) * 0.8, 0.1 + this.shownLevel * Math.random(), PLANE_Z + 0.5 * Math.random());
+      this.scene.add(mesh);
+      this.bubbles.push({ mesh, speed: 0.7 + Math.random() * 1.1, phase: Math.random() * 6, life: 1.6 + Math.random() });
+    }
+  }
+
+  private updateBubbles(dt: number): void {
+    for (let i = this.bubbles.length - 1; i >= 0; i--) {
+      const b = this.bubbles[i];
+      b.life -= dt;
+      b.mesh.position.y += b.speed * dt;
+      b.mesh.position.x += Math.sin(b.life * 5 + b.phase) * 0.25 * dt;
+      b.mesh.material.opacity = Math.min(0.9, b.life * 1.5);
+      if (b.life > 0) continue;
+      this.scene.remove(b.mesh);
+      b.mesh.material.dispose();
+      this.bubbles.splice(i, 1);
+    }
+  }
+
   private updateLiquid(dt: number): void {
     const level = this.level();
     const ease = 1 - Math.exp(-dt * 6);
@@ -275,55 +307,106 @@ export class Lab {
   }
 }
 
+const BUBBLE = new THREE.SphereGeometry(0.06, 14, 10);
+
 const glassMaterial = () =>
   new THREE.MeshStandardMaterial({
     color: 0xdcecf5, transparent: true, opacity: 0.28, roughness: 0.05, metalness: 0.1,
     side: THREE.DoubleSide, depthWrite: false,
   });
 
-function buildBottle(label: string, color: THREE.Color): THREE.Group {
+function buildBottle(id: string, label: string, color: THREE.Color): THREE.Group {
   const group = new THREE.Group();
   const h = BOTTLE_HALF;
-  const profile = [[0, -h], [0.27, -h], [0.3, -h + 0.04], [0.3, 0.1], [0.12, 0.25], [0.11, h - 0.04], [0.14, h]];
+  const profile = [
+    [0, -h], [0.26, -h], [0.33, -h + 0.05], [0.37, -h + 0.16], [0.37, -0.06], [0.33, 0.1],
+    [0.22, 0.2], [0.13, 0.25], [0.12, h - 0.05], [0.16, h],
+  ];
   const lathe = (scale: number, top: number) =>
     new THREE.LatheGeometry(
       profile.filter(([, y]) => y <= top).map(([x, y]) => new THREE.Vector2(x * scale, y)), 32);
   const inner = lathe(0.92, 0.1);
   const content = new THREE.Mesh(inner, new THREE.MeshStandardMaterial({ color, roughness: 0.25, side: THREE.DoubleSide }));
   content.position.y = 0.015;
-  const surface = new THREE.Mesh(new THREE.CircleGeometry(0.276, 32), content.material);
+  const surface = new THREE.Mesh(new THREE.CircleGeometry(0.3, 32), content.material);
   surface.rotation.x = -Math.PI / 2;
   surface.position.y = 0.115;
   const glass = new THREE.Mesh(lathe(1, h), glassMaterial());
   glass.renderOrder = 2;
 
-  // Etiqueta plana y ancha para que se lea bien en un teléfono.
+  // Etiqueta plana y ancha para que se lea bien en un teléfono, con un dibujo encima.
   const canvas = document.createElement('canvas');
   canvas.width = 512;
-  canvas.height = 128;
+  canvas.height = 300;
   const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#fffaf0';
+  drawSticker(ctx, id);
+  ctx.fillStyle = '#ffffff';
   ctx.beginPath();
-  ctx.roundRect(0, 0, 512, 128, 22);
+  ctx.roundRect(0, 172, 512, 128, 60);
   ctx.fill();
-  ctx.fillStyle = '#1d1a33';
+  ctx.fillStyle = '#3b1650';
   let size = 84;
-  do { ctx.font = `650 ${size}px "Outfit Variable", sans-serif`; size -= 2; } while (ctx.measureText(label).width > 470);
+  do { ctx.font = `650 ${size}px "Gabarito Variable", sans-serif`; size -= 2; } while (ctx.measureText(label).width > 440);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(label, 256, 68);
+  ctx.fillText(label, 256, 240);
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;
   const tag = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.08, 0.27),
+    new THREE.PlaneGeometry(1.1, 0.645),
     new THREE.MeshBasicMaterial({ map, transparent: true }),
   );
-  tag.position.set(0, -0.17, 0.32);
+  tag.position.set(0, -0.09, 0.39);
   tag.renderOrder = 3;
   tag.name = 'etiqueta';
   group.add(content, surface, glass, tag);
   return group;
+}
+
+/** Dibujo circular de 168 px que identifica cada sustancia sin leer. */
+function drawSticker(ctx: CanvasRenderingContext2D, id: string): void {
+  const disc = (x: number, y: number, r: number, fill: string) => {
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  };
+  const shape = (path: string, fill: string) => { ctx.fillStyle = fill; ctx.fill(new Path2D(path)); };
+  ctx.save();
+  ctx.translate(256, 84);
+  if (id === 'limon') {
+    disc(0, 0, 80, '#f2c300');
+    disc(0, 0, 68, '#fff6c2');
+    for (let i = 0; i < 8; i++) {
+      ctx.rotate(Math.PI / 4);
+      shape('M0 -8 L20 -54 Q0 -68 -20 -54 Z', '#ffd633');
+    }
+  } else if (id === 'bicarbonato') {
+    disc(0, 0, 80, '#f58a5b');
+    shape('M-52 8 Q0 -66 52 8 Z', '#ffffff');
+    shape('M-62 8 H62 Q52 54 0 54 Q-52 54 -62 8 Z', '#3b1650');
+  } else if (id === 'agua') {
+    disc(0, 0, 80, '#8fd3f0');
+    shape('M0 -60 C10 -28 42 -8 42 22 A42 38 0 0 1 -42 22 C-42 -8 -10 -28 0 -60 Z', '#1577b8');
+  } else if (id === 'soda') {
+    shape('M0 -80 L84 66 Q84 78 70 78 H-70 Q-84 78 -84 66 Z', '#3b1650');
+    shape('M0 -56 L64 62 H-64 Z', '#ffdb3a');
+    shape('M-8 -24 H8 L5 22 H-5 Z', '#3b1650');
+    disc(0, 40, 9, '#3b1650');
+  } else if (id === 'vinagre') {
+    disc(0, 0, 80, '#b9dd7a');
+    shape('M0 60 C-62 40 -58 -22 0 -62 C58 -22 62 40 0 60 Z', '#3d8b3d');
+    shape('M-4 66 L-3 -44 H3 L4 66 Z', '#dff2c0');
+  } else {
+    disc(0, 0, 80, '#f7b6d2');
+    for (const [x, y, r] of [[-22, 14, 36], [30, -14, 27], [28, 38, 17]]) {
+      disc(x, y, r, '#ffffff');
+      disc(x, y, r - 6, '#d5f0fb');
+      disc(x - r * 0.3, y - r * 0.35, r * 0.2, '#ffffff');
+    }
+  }
+  ctx.restore();
 }
 
 function buildDropper(): THREE.Group {

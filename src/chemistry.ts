@@ -34,6 +34,15 @@ export function universalIndicator(pH: number): RGB {
   return a.map((v, k) => Math.round(v + (b[k] - v) * t)) as RGB;
 }
 
+/** Nombre del color, para no depender solo de distinguirlo a la vista. */
+export function indicatorColorName(pH: number): string {
+  const names: [number, string][] = [
+    [2.6, 'rojo'], [3.6, 'rojo anaranjado'], [5, 'naranja'], [6.6, 'amarillo'],
+    [7.6, 'verde'], [9, 'verde azulado'], [11, 'azul'], [Infinity, 'violeta'],
+  ];
+  return names.find(([limit]) => pH < limit)![1];
+}
+
 const SUPERSCRIPT = '⁰¹²³⁴⁵⁶⁷⁸⁹';
 
 /** 0.005 → "5,0 × 10⁻³" */

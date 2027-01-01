@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { classify, formatScientific, hydrogenConcentration, pHFromHydrogen, universalIndicator } from '../src/chemistry';
+import { classify, formatScientific, hydrogenConcentration, indicatorColorName, pHFromHydrogen, universalIndicator, type Category } from '../src/chemistry';
 import { GestureReader, videoToScreen, wrapAngle, type Point } from '../src/gestures';
-import { DROPS, Level1, SUBSTANCES, TARGET_ML } from '../src/level1';
+import { CHALLENGE, DROPS, hintText, Level1, MAX_HINTS, SUBSTANCES, TARGET_ML } from '../src/level1';
 
 describe('química', () => {
   it('convierte entre pH y [H⁺]', () => {
@@ -26,10 +26,13 @@ describe('química', () => {
 });
 
 describe('nivel 1', () => {
-  const upToAnswer = (level: Level1, id: string) => {
+  const upToAnswer = (level: Level1, id: string, guess: Category = 'acido') => {
     level.pour(id, TARGET_ML);
+    level.predict(guess);
     for (let i = 0; i < DROPS; i++) level.addDrop();
   };
+  const byId = (id: string) => SUBSTANCES.find((s) => s.id === id)!;
+
   it('no mezcla sustancias', () => {
     const level = new Level1();
     expect(level.pour('limon', 10)).toBe(true);
@@ -38,31 +41,55 @@ describe('nivel 1', () => {
     level.empty();
     expect(level.pour('soda', 10)).toBe(true);
   });
-  it('exige el volumen antes del indicador y el indicador antes de responder', () => {
+  it('sigue el orden verter, predecir, indicador, responder', () => {
     const level = new Level1();
     expect(level.addDrop()).toBe(false);
     expect(level.answer('acido')).toBe(false);
-    expect(level.mistakes).toBe(0);
+    expect(level.hints).toBe(0);
     level.pour('limon', 999);
     expect(level.volume).toBe(TARGET_ML);
+    expect(level.phase).toBe('predecir');
+    expect(level.addDrop()).toBe(false);
+    level.predict('base');
     expect(level.phase).toBe('indicador');
   });
-  it('permite corregir una respuesta equivocada', () => {
+  it('sube un nivel de pista por error y deja corregir', () => {
     const level = new Level1();
     upToAnswer(level, 'limon');
     expect(level.answer('base')).toBe(false);
-    expect(level.phase).toBe('responder');
+    expect(level.hints).toBe(1);
+    level.askHint();
+    expect(level.hints).toBe(2);
+    for (let i = 0; i < 5; i++) level.askHint();
+    expect(level.hints).toBe(MAX_HINTS);
     expect(level.answer('acido')).toBe(true);
-    expect(level.mistakes).toBe(1);
+    level.empty();
+    expect(level.hints).toBe(0);
   });
-  it('se completa al clasificar todo', () => {
+  it('la última pista corresponde a la categoría correcta', () => {
+    expect(hintText(byId('limon'), 3)).toContain('antes del 7');
+    expect(hintText(byId('agua'), 3)).toContain('justo en el 7');
+    expect(hintText(byId('jabon'), 3)).toContain('después del 7');
+  });
+  it('compara predicciones y termina con el reto', () => {
     const level = new Level1();
     for (const s of SUBSTANCES) {
-      upToAnswer(level, s.id);
+      upToAnswer(level, s.id, 'acido');
       expect(level.answer(classify(s.pH))).toBe(true);
+      expect(level.predictionCameTrue).toBe(classify(s.pH) === 'acido');
       level.empty();
     }
+    expect(level.surprises.map((s) => s.id)).toEqual(['bicarbonato', 'agua', 'soda', 'jabon']);
+    expect(level.phase).toBe('reto');
+    level.answerChallenge(CHALLENGE.options[1]);
+    expect(level.phase).toBe('reto');
+    expect(level.challengeWrong).toBe(CHALLENGE.options[1]);
+    level.answerChallenge(CHALLENGE.options[2]);
     expect(level.phase).toBe('completo');
+  });
+  it('nombra el color de cada sustancia', () => {
+    expect(SUBSTANCES.map((s) => indicatorColorName(s.pH))).toEqual(
+      ['rojo', 'verde azulado', 'verde', 'violeta', 'rojo anaranjado', 'azul']);
   });
 });
 

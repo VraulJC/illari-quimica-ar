@@ -13,7 +13,7 @@
     "prebuild": "npm run copy-wasm"
   },
   "dependencies": {
-    "@fontsource-variable/outfit": "^6.0.1",
+    "@fontsource-variable/gabarito": "^6.0.1",
     "@mediapipe/tasks-vision": "^1.5.0",
     "three": "^0.188.0"
   },
