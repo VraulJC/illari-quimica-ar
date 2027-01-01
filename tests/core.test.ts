@@ -165,6 +165,7 @@ describe('materiales de laboratorio', () => {
     expect(s.phase).toBe('pregunta');
     s.answer(QUESTION.options.find((o) => o.correct)!);
     expect(s.phase).toBe('completo');
+    expect([s.solved, s.firstTry]).toEqual([true, 12]);
   });
   it('crea el reporte en PDF, también con todo equivocado y un nombre con emojis', async () => {
     const s = new Sorting();
@@ -179,6 +180,15 @@ describe('materiales de laboratorio', () => {
     expect(s.wrongOptions.length).toBe(2);
     const bytes = await buildReport(s, 'Zoë Ñahui 🧪 化');
     expect(new TextDecoder().decode(bytes.slice(0, 5))).toBe('%PDF-');
+  });
+  it('se puede finalizar a medias sin contar lo pendiente como acierto', async () => {
+    const s = new Sorting();
+    s.place('vaso', 'vaso');
+    s.place('fiola', 'probeta');
+    s.finish();
+    expect([s.phase, s.solved, s.firstTry, s.placed.size]).toEqual(['completo', false, 1, 1]);
+    expect(s.place('fiola', 'fiola')).toBe(false);
+    expect((await buildReport(s, 'Ana')).length).toBeGreaterThan(1000);
   });
   it('nombra el archivo con el estudiante y la fecha', () => {
     expect(reportName('Ana Núñez 7', new Date(2027, 2, 5))).toBe('materiales-ana-nunez-7-2027-03-05.pdf');

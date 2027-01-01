@@ -71,20 +71,20 @@ export async function buildReport(sorting: Sorting, student: string, date = new 
     .replace(/[\u202f\u00a0]/g, ' ');
   for (const [label, value] of [
     ['Estudiante', name || '______________________________'], ['Fecha', when], ['Duración', formatDuration(sorting.duration)],
+    ['Práctica', sorting.solved ? 'Completa' : `Incompleta: ubicó ${sorting.placed.size} de ${MATERIALS.length} materiales`],
   ]) {
     write(label, MARGIN, y, { color: GREY });
     y -= write(value, MARGIN + 84, y, { font: bold, width: WIDTH - 84 }) + 4;
   }
 
   // Resumen
-  const right = MATERIALS.length - sorting.missed.length;
   const tries = sorting.wrongOptions.length + 1;
   y -= 14;
   const box = WIDTH / 3;
   [
-    [`${right} de ${MATERIALS.length}`, 'aciertos al primer intento'],
+    [`${sorting.firstTry} de ${MATERIALS.length}`, 'aciertos al primer intento'],
     [String(sorting.totalMisses), sorting.totalMisses === 1 ? 'error al ubicar' : 'errores al ubicar'],
-    [tries === 1 ? 'Correcta' : `${tries} intentos`, 'pregunta final'],
+    [!sorting.solved ? 'Sin resolver' : tries === 1 ? 'Correcta' : `${tries} intentos`, 'pregunta final'],
   ].forEach(([big, small], i) => {
     write(big, MARGIN + i * box, y, { font: bold, size: 22 });
     write(small, MARGIN + i * box, y - 30, { color: GREY });
@@ -107,7 +107,10 @@ export async function buildReport(sorting: Sorting, student: string, date = new 
     page.drawLine({ start: { x: MARGIN, y }, end: { x: A4.width - MARGIN, y }, thickness: 0.6, color: LINE });
     const top = y - 3;
     write(material, columns[0], top, { font: bold });
-    write(wrong.length ? plural(wrong.length, 'error', 'errores') : 'Acierto', columns[1], top, { color: wrong.length ? BAD : GOOD, font: bold });
+    const placed = sorting.placed.has(id);
+    const errors = plural(wrong.length, 'error', 'errores');
+    const result = placed ? (wrong.length ? errors : 'Acierto') : (wrong.length ? `${errors}, sin ubicar` : 'Sin ubicar');
+    write(result, columns[1], top, { color: wrong.length ? BAD : placed ? GOOD : GREY, font: bold });
     write(confused, columns[2], top, { width: A4.width - MARGIN - columns[2] });
     y -= height;
   }
@@ -119,7 +122,8 @@ export async function buildReport(sorting: Sorting, student: string, date = new 
   if (sorting.wrongOptions.length) {
     y -= write(`Respuestas incorrectas: ${sorting.wrongOptions.map((o) => o.text).join(', ')}`, MARGIN, y, { font: bold, color: BAD }) + 4;
   }
-  y -= write(`Respuesta correcta: ${answer.text}. ${answer.feedback}`, MARGIN, y);
+  // Sin resolver no se revela la respuesta: el estudiante puede repetir la práctica.
+  y -= write(sorting.solved ? `Respuesta correcta: ${answer.text}. ${answer.feedback}` : 'Sin resolver.', MARGIN, y);
 
   // Repaso
   if (sorting.missed.length) {

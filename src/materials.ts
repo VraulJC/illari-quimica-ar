@@ -88,6 +88,7 @@ export class Sorting {
   /** Respuestas incorrectas a la pregunta final. */
   readonly wrongOptions: Option[] = [];
   private readonly startedAt = Date.now();
+  private answered = false;
   private finishedAt: number | null = null;
   /** Orden en cada estante. */
   mess: Material[] = [];
@@ -133,10 +134,23 @@ export class Sorting {
   answer(option: Option): void {
     if (this.phase !== 'pregunta') return;
     if (option.correct) {
-      this.phase = 'completo';
-      this.finishedAt = Date.now();
+      this.answered = true;
+      this.finish();
     } else if (!this.wrongOptions.includes(option)) this.wrongOptions.push(option);
   }
+
+  /** Corta la práctica donde esté. */
+  finish(): void {
+    if (this.phase === 'completo') return;
+    this.phase = 'completo';
+    this.finishedAt = Date.now();
+  }
+
+  /** Respondió bien la pregunta final, que solo aparece con todo ubicado. */
+  get solved(): boolean { return this.answered; }
+
+  /** Ubicados sin ningún error. */
+  get firstTry(): number { return [...this.placed].filter((id) => !this.misses.has(id)).length; }
 
   get totalMisses(): number { return [...this.misses.values()].reduce((n, list) => n + list.length, 0); }
 

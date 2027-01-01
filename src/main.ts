@@ -148,6 +148,7 @@ async function enter(id: ActivityId, withHands: boolean): Promise<void> {
   level = new Level1();
   sorting = new Sorting();
   report = null;
+  confirming = false;
   $('lab').dataset.activity = id;
   notice = '';
   useHands = false;
@@ -254,7 +255,10 @@ function loop(now: number): void {
   previous = now;
   if (useHands && tracker) followHand(now);
   lab.update(dt);
-  if (progress() !== shownProgress) renderPanel();
+  if (progress() !== shownProgress) {
+    confirming = false;
+    renderPanel();
+  }
   requestAnimationFrame(loop);
 }
 
@@ -302,7 +306,26 @@ const act = (text: string, run: () => void, className = '') =>
 
 const list = (names: string[]) => new Intl.ListFormat('es').format(names);
 
+/** Se pidió finalizar y falta confirmarlo. */
+let confirming = false;
+
+const finishButton = () => act('Finalizar práctica', () => { confirming = true; }, 'wide');
+
 function talkSorting(): Talk {
+  if (confirming) {
+    return {
+      title: '¿Finalizar la práctica ahora?',
+      body: `Ubicaste ${sorting.placed.size} de ${MATERIALS.length} materiales. El reporte indicará lo que quedó pendiente.`,
+      actions: [
+        act('Seguir', () => { confirming = false; }),
+        act('Finalizar', () => {
+          confirming = false;
+          sorting.finish();
+          void makeReport().catch(console.error);
+        }, 'primary'),
+      ],
+    };
+  }
   const { phase, last, round } = sorting;
   if (phase === 'ordenar') {
     if (!last) {
@@ -311,39 +334,42 @@ function talkSorting(): Talk {
         body: useHands
           ? 'Junta el pulgar y el índice para tomar un material. Abre la mano sobre su nombre para dejarlo.'
           : 'Arrastra un material del estante desordenado y suéltalo sobre su nombre.',
+        actions: [finishButton()],
       };
     }
     const { item, slot } = last;
-    if (item === slot) return { title: `${item.name}: correcto`, body: item.use };
+    if (item === slot) return { title: `${item.name}: correcto`, body: item.use, actions: [finishButton()] };
     return {
       title: `No es ${slot.called}`,
       body: `${capitalize(slot.called)} ${slot.look}. ${sorting.reveal ? 'El nombre correcto está iluminado.' : 'Compara y prueba otra vez.'}`,
+      actions: [finishButton()],
     };
   }
   if (phase === 'ordenado') {
     return {
       title: `${last!.item.name}: correcto`,
       body: last!.item.use,
-      actions: [act(round + 1 < ROUNDS.length ? 'Estante ordenado. Ir al siguiente' : 'Ir a la pregunta final', () => sorting.next(), 'primary')],
+      actions: [act(round + 1 < ROUNDS.length ? 'Estante ordenado. Ir al siguiente' : 'Ir a la pregunta final', () => sorting.next(), 'primary'), finishButton()],
     };
   }
   if (phase === 'pregunta') {
     return {
       title: QUESTION.question,
       body: sorting.wrongOptions.at(-1)?.feedback ?? 'Pregunta final. Piensa en cuál mide con más exactitud.',
-      actions: QUESTION.options.map((option) => act(option.text, () => {
+      actions: [...QUESTION.options.map((option) => act(option.text, () => {
         sorting.answer(option);
         if (sorting.phase !== 'completo') return;
         localStorage.setItem(DONE_KEYS.materiales, '1');
         // Se prepara antes: el menú de compartir debe abrirse enseguida del toque.
         void makeReport().catch(console.error);
-      }, 'primary')),
+      }, 'primary')), finishButton()],
     };
   }
-  const { missed } = sorting;
   return {
-    title: `${student}, ubicaste ${MATERIALS.length - missed.length} de ${MATERIALS.length} al primer intento`,
-    body: `${QUESTION.options.find((o) => o.correct)!.feedback} ${
+    title: sorting.solved
+      ? `${student}, ubicaste ${sorting.firstTry} de ${MATERIALS.length} al primer intento`
+      : `${student}, ubicaste ${sorting.placed.size} de ${MATERIALS.length} materiales`,
+    body: `${sorting.solved ? QUESTION.options.find((o) => o.correct)!.feedback : 'Práctica sin completar.'} ${
       canSend() ? 'Envía tu reporte a tu profesor o profesora.' : 'Descarga tu reporte para enviarlo a tu profesor o profesora.'}`,
     actions: [
       ...(canSend() ? [button('Enviar reporte', (e) => void deliver(e, send), 'primary wide')] : []),
