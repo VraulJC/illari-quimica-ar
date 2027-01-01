@@ -4,7 +4,7 @@ export interface Substance {
   id: string;
   name: string;
   label: string;
-  /** Segunda línea de la etiqueta. No debe delatar si es ácido o base. */
+  /** Presentación. No debe delatar si es ácido o base. */
   detail: string;
   pH: number;
   color: RGB;

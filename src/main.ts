@@ -241,7 +241,7 @@ function followHand(now: number): void {
   }
   wasPinching = hand.pinching;
   lab!.move(hand.x, hand.y, hand.roll);
-  status(lab!.holding ? 'Objeto en la mano' : armed ? 'Mano detectada' : 'Abre la mano');
+  status(lab!.holding ? 'En la mano' : armed ? 'Mano detectada' : 'Abre la mano');
 }
 
 // ---------- Panel ----------
@@ -276,7 +276,7 @@ function talk(): Talk {
   if (phase === 'verter') {
     return {
       title: `${capitalize(current!.name)}: vierte 50 mL`,
-      body: 'Sigue hasta la marca más alta del vaso.',
+      body: `${current!.detail}. Sigue hasta la marca más alta del vaso.`,
       actions: [act('Vaciar y elegir otra', () => level.empty())],
     };
   }

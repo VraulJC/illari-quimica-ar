@@ -246,24 +246,32 @@ export class Beaker {
 
     const scale = paint(512, 512, (ctx) => {
       ctx.fillStyle = ctx.strokeStyle = '#ffffff';
-      ctx.font = `600 50px ${FONT}`;
+      ctx.font = `700 74px ${FONT}`;
+      ctx.lineJoin = 'round';
       ctx.textBaseline = 'middle';
-      ctx.lineWidth = 7;
       const y = (ml: number) => 482 - (ml / 50) * 400;
       for (let ml = 5; ml <= 50; ml += 5) {
         const major = ml % 10 === 0;
-        ctx.beginPath();
-        ctx.moveTo(150, y(ml));
-        ctx.lineTo(major ? 290 : 225, y(ml));
-        ctx.stroke();
-        if (major) ctx.fillText(ml === 50 ? '50 mL' : String(ml), 308, y(ml) + 3);
+        const text = ml === 50 ? '50 mL' : String(ml);
+        // Borde oscuro para que se lea sobre cualquier fondo, también el de la cámara.
+        for (const [color, extra] of [['rgba(20,22,34,.8)', 9], ['#ffffff', 0]] as const) {
+          ctx.strokeStyle = color;
+          ctx.lineWidth = (major ? 11 : 7) + extra;
+          ctx.beginPath();
+          ctx.moveTo(90, y(ml));
+          ctx.lineTo(major ? 205 : 150, y(ml));
+          ctx.stroke();
+          ctx.lineWidth = extra * 1.5;
+          if (major && extra) ctx.strokeText(text, 226, y(ml) + 4);
+        }
+        if (major) ctx.fillText(text, 226, y(ml) + 4);
       }
     });
     // 400 px de la textura equivalen a la altura de 50 mL.
     const printHeight = (FULL * 512) / 400;
     const print = mesh(
       new THREE.CylinderGeometry(R + 0.003, R + 0.003, printHeight, 32, 1, true, -0.72, 1.44),
-      new THREE.MeshBasicMaterial({ map: scale, transparent: true, opacity: 0.92, depthWrite: false }), 6);
+      new THREE.MeshBasicMaterial({ map: scale, transparent: true, depthWrite: false }), 6);
     // El cero está 482 px por debajo del borde superior de la textura.
     print.position.y = FLOOR + (482 / 512 - 0.5) * printHeight;
 
@@ -348,10 +356,10 @@ export class Beaker {
 
 // ---------- Frascos ----------
 
-export const BOTTLE_HALF = 0.47;
-const BODY = 0.42;
+export const BOTTLE_HALF = 0.5;
+const BODY = 0.52;
 
-export interface BottleSpec { label: string; detail: string; color: THREE.Color; opacity: number; plastic: boolean }
+export interface BottleSpec { label: string; color: THREE.Color; opacity: number; plastic: boolean }
 
 export class Bottle {
   readonly group = new THREE.Group();
@@ -359,7 +367,7 @@ export class Bottle {
   readonly label: THREE.Mesh<THREE.CylinderGeometry, THREE.MeshStandardMaterial>;
   private readonly uniforms = liquidUniforms();
 
-  constructor({ label, detail, color, opacity, plastic }: BottleSpec) {
+  constructor({ label, color, opacity, plastic }: BottleSpec) {
     const h = BOTTLE_HALF;
     const wall = new THREE.LatheGeometry(v2([
       [0, -h], [BODY - 0.05, -h], [BODY - 0.012, -h + 0.018], [BODY, -h + 0.06], [BODY, 0.1], [BODY - 0.02, 0.17],
@@ -383,31 +391,31 @@ export class Bottle {
     }
 
     const map = paint(640, 400, (ctx) => {
-      ctx.fillStyle = '#f7f6f1';
+      ctx.fillStyle = '#ffffff';
       ctx.fillRect(0, 0, 640, 400);
       ctx.fillStyle = '#20406e';
       ctx.fillRect(0, 0, 640, 34);
-      ctx.fillStyle = '#17181c';
+      ctx.fillStyle = '#08090c';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       const lines = label.split(' ');
-      const size = Math.min(132, ...lines.map((line) => {
-        ctx.font = `650 100px ${FONT}`;
-        return (100 * 560) / ctx.measureText(line).width;
-      }), lines.length > 1 ? 112 : 132);
-      ctx.font = `650 ${size}px ${FONT}`;
-      const middle = 170;
-      lines.forEach((line, i) => ctx.fillText(line, 320, middle + (i - (lines.length - 1) / 2) * size * 0.98));
-      ctx.font = `500 66px ${FONT}`;
-      ctx.fillStyle = '#4a4d57';
-      ctx.fillText(detail, 320, 338, 590);
+      // Letras más altas que anchas: se leen mejor en el poco ancho visible de un cilindro.
+      ctx.font = `700 100px ${FONT}`;
+      const widest = Math.max(...lines.map((line) => ctx.measureText(line).width));
+      const size = Math.min((100 * 545) / widest, 138);
+      // Los nombres largos se estiran más, para que todos queden de altura parecida.
+      const stretch = Math.min(1.75, (lines.length > 1 ? 150 : 185) / size);
+      ctx.font = `700 ${size}px ${FONT}`;
+      ctx.scale(1, stretch);
+      lines.forEach((line, i) => ctx.fillText(
+        line, 320, 222 / stretch + (i - (lines.length - 1) / 2) * size * 0.92));
     });
-    const arc = 2.3;
+    const arc = 2.2;
     this.label = new THREE.Mesh(
-      new THREE.CylinderGeometry(BODY + 0.006, BODY + 0.006, 0.52, 40, 1, true, -arc / 2, arc),
+      new THREE.CylinderGeometry(BODY + 0.006, BODY + 0.006, 0.56, 40, 1, true, -arc / 2, arc),
       new THREE.MeshStandardMaterial({ map, roughness: 0.75, transparent: true }),
     );
-    this.label.position.y = -0.17;
+    this.label.position.y = -0.18;
     this.label.renderOrder = 7;
 
     // Tapa rosca con estrías.
@@ -470,7 +478,7 @@ export function buildDropper(ink: THREE.Color): THREE.Group {
 export function buildIndicatorBottle(): THREE.Group {
   const group = new THREE.Group();
   const wall = new THREE.LatheGeometry(v2([
-    [0, 0.01], [0.24, 0.01], [0.27, 0.04], [0.27, 0.4], [0.24, 0.48], [0.13, 0.55], [0.12, 0.66], [0.14, 0.67], [0.14, 0.69], [0.11, 0.69],
+    [0, 0.01], [0.35, 0.01], [0.38, 0.04], [0.38, 0.42], [0.34, 0.49], [0.13, 0.55], [0.12, 0.66], [0.14, 0.67], [0.14, 0.69], [0.11, 0.69],
   ]), 44);
   const map = paint(512, 300, (ctx) => {
     ctx.fillStyle = '#f7f6f1';
@@ -478,13 +486,13 @@ export function buildIndicatorBottle(): THREE.Group {
     ctx.fillStyle = '#17181c';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = `650 92px ${FONT}`;
-    ctx.fillText('Indicador', 256, 108);
-    ctx.font = `500 78px ${FONT}`;
-    ctx.fillText('universal', 256, 205);
+    ctx.font = `700 102px ${FONT}`;
+    ctx.scale(1, 1.25);
+    ctx.fillText('Indicador', 256, 70);
+    ctx.fillText('universal', 256, 168);
   });
   const label = mesh(
-    new THREE.CylinderGeometry(0.275, 0.275, 0.3, 32, 1, true, -1.2, 2.4),
+    new THREE.CylinderGeometry(0.386, 0.386, 0.36, 32, 1, true, -1.15, 2.3),
     new THREE.MeshStandardMaterial({ map, roughness: 0.75 }), 6);
   label.position.y = 0.23;
   const shells = glassShell(wall, amberGlass);

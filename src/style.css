@@ -2,7 +2,7 @@
   --ink: #1d1a33;
   --raised: #2c2849;
   --text: #f6f2ea;
-  --muted: #bdb6d3;
+  --muted: #ddd7ee;
   --sun: #ffc04d;
   color-scheme: dark;
   font-family: 'Outfit Variable', sans-serif;
@@ -61,8 +61,8 @@ button:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
   position: absolute; inset: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 8px;
   padding: max(10px, env(safe-area-inset-top)) 12px 0; pointer-events: none;
 }
-#bar button { pointer-events: auto; font-size: 15px; padding: 8px 14px; }
-#hand-status { font-size: 15px; text-align: center; background: var(--ink); border-radius: 10px; padding: 6px 12px; }
+#bar button { pointer-events: auto; font-size: 17px; padding: 8px 14px; }
+#hand-status { font-size: 17px; text-align: center; background: var(--ink); border-radius: 10px; padding: 6px 12px; }
 #hand-status:empty { visibility: hidden; }
 
 #panel {
@@ -71,16 +71,16 @@ button:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
   display: flex; flex-direction: column; gap: 12px;
 }
 #message { flex: 1; }
-#message h2 { font-size: 20px; font-weight: 600; line-height: 1.25; }
-#message p { margin-top: 4px; font-size: 16px; color: var(--muted); text-wrap: pretty; }
+#message h2 { text-wrap: balance; font-size: 22px; font-weight: 600; line-height: 1.25; }
+#message p { margin-top: 5px; font-size: 18px; line-height: 1.4; color: var(--muted); text-wrap: pretty; }
 #message p.numbers { color: var(--text); }
 #actions { display: flex; flex-wrap: wrap; gap: 8px; }
 #actions:empty { display: none; }
-#actions button { flex: 1 1 28%; padding-inline: 8px; }
+#actions button { font-size: 18px; flex: 1 1 28%; padding-inline: 8px; }
 #actions button.quiet { flex-basis: 100%; min-height: 40px; padding-block: 4px; background: none; color: var(--muted); text-decoration: underline; text-underline-offset: 4px; }
-#scale { position: relative; height: 34px; }
+#scale { position: relative; height: 38px; }
 #scale .track { height: 12px; border-radius: 6px; background: var(--escala); }
-#scale .ends { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); margin-top: 2px; }
+#scale .ends { display: flex; justify-content: space-between; font-size: 16px; font-weight: 500; color: var(--text); margin-top: 2px; }
 #scale .mark {
   position: absolute; top: -4px; width: 20px; height: 20px; margin-left: -10px;
   border: 3px solid var(--text); border-radius: 50%; box-shadow: 0 0 0 2px var(--ink);

@@ -9,8 +9,8 @@ import { DROPS, SUBSTANCES, TARGET_ML, type Level1 } from './level1';
 
 const PLANE_Z = 0.9;
 const BEAKER_X = 0.4;
-const SHELVES = [3.12, 1.96];
-const COLUMNS = [-1.3, 0, 1.3];
+const SHELVES = [3.24, 1.99];
+const COLUMNS = [-1.32, 0, 1.32];
 const DROPPER_HOME = new THREE.Vector3(-1.2, 0.63, PLANE_Z);
 const INK = toColor([38, 92, 44]);
 const POUR_ANGLE = (50 * Math.PI) / 180;
@@ -18,7 +18,7 @@ const POUR_ML_PER_S = 24;
 const DROP_EVERY_S = 0.6;
 const DROPPER_ID = 'gotero';
 /** Zona que debe quedar visible, en unidades de la escena. */
-const FRAME = { width: 4.1, bottom: -0.15, top: 4.2 };
+const FRAME = { width: 4.1, bottom: -0.15, top: 4.35 };
 
 interface Item {
   id: string;
@@ -59,7 +59,7 @@ export class Lab {
 
   constructor(canvas: HTMLCanvasElement, private readonly level: () => Level1) {
     this.renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2.5));
     setupLight(this.renderer, this.scene);
 
     for (const y of SHELVES) {
@@ -181,7 +181,7 @@ export class Lab {
           const side = held.startRoll === null ? (goal.x <= BEAKER_X ? 1 : -1) : Math.sign(held.roll) || 1;
           tilt = held.startRoll === null ? (near ? 1.75 * side : 0) : THREE.MathUtils.clamp(held.roll * 1.5, -1.9, 1.9);
           if (near && Math.abs(tilt) > POUR_ANGLE * 0.6) {
-            goal.set(BEAKER_X - side * (BOTTLE_HALF + 0.2), BEAKER_HEIGHT + 0.52, PLANE_Z);
+            goal.set(BEAKER_X - side * (BOTTLE_HALF + 0.17), BEAKER_HEIGHT + 0.6, PLANE_Z);
           }
         }
       }
