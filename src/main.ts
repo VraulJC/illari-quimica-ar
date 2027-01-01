@@ -267,7 +267,7 @@ function whyNot(id: string): string {
 
 /** Cambia cuando el panel debe decir otra cosa. */
 const progress = () => (activity === 'acidos' ? `${level.phase} ${level.current?.id}`
-  : activity === 'mezcla' ? `${mixture.phase} ${mixture.busy?.tool} ${mixture.used.length} ${mixture.wrong.length}`
+  : activity === 'mezcla' ? `${mixture.phase} ${mixture.active} ${mixture.enough} ${mixture.used.length} ${mixture.wrong.length} ${[...mixture.stored]} ${mixture.misstored.length} ${mixture.message}`
   : `${sorting.phase} ${sorting.round} ${[...sorting.placed]} ${sorting.totalMisses}`);
 let shownProgress = '';
 
@@ -282,6 +282,7 @@ function loop(now: number): void {
     confirming = false;
     renderPanel();
   }
+  if (activity === 'mezcla') renderGauge();
   requestAnimationFrame(loop);
 }
 
@@ -555,12 +556,28 @@ function renderPanel(): void {
   $('message').replaceChildren(...message);
   $('actions').replaceChildren(...actions);
   renderScale();
+  renderGauge();
   layout();
 }
 
 const css = (pH: number) => `rgb(${universalIndicator(pH).join(' ')})`;
 document.documentElement.style.setProperty(
   '--escala', `linear-gradient(90deg, ${Array.from({ length: 15 }, (_, i) => css(i)).join(', ')})`);
+
+/** Barra con el avance de lo que se está haciendo sobre la mesa. */
+function renderGauge(): void {
+  const gauge = activity === 'mezcla' ? mixture.gauge : null;
+  const bar = $('gauge');
+  bar.hidden = !gauge;
+  if (!gauge) return;
+  bar.dataset.state = gauge.state;
+  bar.setAttribute('aria-valuenow', String(Math.round(gauge.value * 100)));
+  bar.setAttribute('aria-valuetext', gauge.text);
+  bar.style.setProperty('--value', `${gauge.value * 100}%`);
+  bar.style.setProperty('--mark', gauge.mark ? `${gauge.mark * 100}%` : '-10px');
+  const text = $('gauge-text');
+  if (text.textContent !== gauge.text) text.textContent = gauge.text;
+}
 
 function renderScale(): void {
   $('scale').hidden = activity !== 'acidos';

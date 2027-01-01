@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { buildEquipment, buildPlate } from './equipment';
 import { Beaker, BOTTLE_HALF, Bottle, bringForward, buildBench, buildDrop, buildShelf, mesh, paint, setupLight, Stream, v2 } from './glassware';
-import { type Mixture, TOOLS, type ToolId } from './mixture';
+import { ACID_ML, type Mixture, OVERHEAT, type ProductId, PRODUCTS, TOOLS, type ToolId, WATER_ML } from './mixture';
 import { Stage, type Frame } from './stage';
 
 const COLUMN = 1.32;
@@ -12,6 +12,17 @@ const ROWS = [1.9, 0.39];
 const RACK_HEIGHT = 2.97;
 const BENCH_HEIGHT = 2.3;
 const TOUCH_LIFT = 0.45;
+/** Estante de productos, entre la mesa y las herramientas: altura de su tabla y total. */
+const STORE_ROW = 0.34;
+const STORE_HEIGHT = 1.06;
+/** Segundos sobre la mesa antes de empezar a usar algo, para que pasar de largo no cuente. */
+const DWELL = 0.25;
+/** Distancia al recipiente a la que se empieza a usar algo, y a la que se deja. */
+const NEAR = 0.85;
+const FAR = 1.1;
+/** La estufa y el mechero se dejan sobre la mesa; el embudo se monta. El resto se usa en la mano. */
+const PLACED: ToolId[] = ['embudo', 'mechero', 'estufa'];
+const HEAP = { x: 0.3, z: 0.75 };
 
 // Medidas sobre la mesa, desde su superficie.
 const Z = 0.35;
@@ -34,6 +45,19 @@ const CLEAR = 0.24;
 const { smoothstep, lerp } = THREE.MathUtils;
 
 interface Tool { id: ToolId; object: THREE.Group; bottle?: Bottle; home: THREE.Vector3; plate: ReturnType<typeof buildPlate> }
+interface Product {
+  id: ProductId;
+  object: THREE.Group;
+  /** Sobre la mesa, medido desde su superficie. */
+  bench: THREE.Vector3;
+  /** Altura del origen del objeto sobre su base, y del centro, por donde se toma, sobre el origen. */
+  base: number;
+  middle: number;
+  scale: number;
+  storedScale: number;
+  plate: ReturnType<typeof buildPlate>;
+}
+interface Held { tool?: Tool; product?: Product; x: number; y: number; touch: boolean; dwell: number; judged: boolean }
 interface Pose { at: THREE.Vector3; tilt: number; scale: number }
 
 /** Granos de arena, sal o caliza. El color de fondo lo da el material. */
@@ -137,7 +161,14 @@ export class MixLab extends Stage {
   /** Mesa: las posiciones se miden desde su superficie. */
   private readonly bench = new THREE.Group();
   private readonly tools: Tool[] = [];
-  private held: { tool: Tool; x: number; y: number; touch: boolean } | null = null;
+  /** Estante para los productos. */
+  private readonly store = new THREE.Group();
+  private readonly products: Product[] = [];
+  private held: Held | null = null;
+  /** Posición suavizada de la mano al agitar, y cuánto se está moviendo la mezcla. */
+  private hand: THREE.Vector3 | null = null;
+  private swirl = 0;
+  private fizz = 0;
   private time = 0;
   /** Práctica que se dibujó en el cuadro anterior. */
   private shown: Mixture | null = null;
@@ -150,6 +181,7 @@ export class MixLab extends Stage {
   private readonly residue: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
   private readonly capsule: THREE.Group;
   private readonly aliquot: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
+  private readonly heap: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
   private readonly crust: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
   private readonly flame = buildFlame();
   private readonly bubbles = new Bubbles();
@@ -166,7 +198,10 @@ export class MixLab extends Stage {
       this.rack.add(shelf);
     }
     // Fondo oscuro: sin él, el vidrio no se distingue si la cámara mira una pared clara.
-    for (const [parent, height] of [[this.rack, RACK_HEIGHT], [this.bench, BENCH_HEIGHT]] as const) {
+    const shelf = buildShelf(COLUMN * 3, DEPTH);
+    shelf.position.y = STORE_ROW - 0.045;
+    this.store.add(shelf);
+    for (const [parent, height] of [[this.rack, RACK_HEIGHT], [this.store, STORE_HEIGHT], [this.bench, BENCH_HEIGHT]] as const) {
       const back = new THREE.Mesh(
         new THREE.PlaneGeometry(COLUMN * 3, height),
         new THREE.MeshBasicMaterial({ color: 0x14225a, transparent: true, opacity: 0.78, depthWrite: false, toneMapped: false }));
@@ -236,11 +271,37 @@ export class MixLab extends Stage {
       return m;
     };
     this.aliquot = disc(0.47, 0.27, new THREE.MeshStandardMaterial({ color: 0xa9cde0, roughness: 0.05, transparent: true, opacity: 0.6 }));
-    this.crust = disc(0.33, 0.17, new THREE.MeshStandardMaterial({ map: texture, color: 0xb9c8d6, roughness: 0.8, transparent: true, opacity: 0 }));
+    // Cristales: un montón bajo, algo gris para distinguirse de la porcelana.
+    this.crust = solid([[0.3, 0], [0.24, 0.05], [0.13, 0.12], [0, 0.17]]);
+    this.crust.material.color.set(0xc3ccd6);
+    this.crust.position.y = 0.13;
+    bowl.add(this.crust);
     this.flame.position.set(CAPSULE.x, BURNER_SIZE, Z);
 
-    this.bench.add(this.beaker.group, this.filterStand, this.collector.group, this.tripod, this.capsule, this.flame);
-    this.scene.add(this.rack, this.bench, this.bubbles.mesh, this.stream.mesh, this.droplet);
+    // La arena seca se pasa a una luna de reloj.
+    const watch = new THREE.Group();
+    const glass = mesh(
+      new THREE.LatheGeometry(v2([[0, 0], [0.18, 0.012], [0.36, 0.06], [0.37, 0.075], [0.355, 0.075], [0.18, 0.03], [0, 0.02]]), 64),
+      new THREE.MeshStandardMaterial({ color: 0xd6e6ea, roughness: 0.1, transparent: true, opacity: 0.75, side: THREE.DoubleSide }));
+    this.heap = solid([[0.27, 0], [0.24, 0.05], [0.16, 0.13], [0.07, 0.19], [0, 0.2]]);
+    this.heap.position.y = 0.03;
+    watch.add(glass, this.heap);
+
+    const parts: Record<ProductId, Omit<Product, 'id' | 'plate'>> = {
+      sal: { object: this.capsule, bench: this.capsule.position.clone(), base: dish.height / 2, middle: 0, scale: 1, storedScale: 0.95 },
+      arena: { object: watch, bench: new THREE.Vector3(HEAP.x, 0, HEAP.z), base: 0, middle: 0.1, scale: 1, storedScale: 1.2 },
+      caliza: { object: this.collector.group, bench: this.collector.group.position.clone(), base: 0, middle: 0.4, scale: COLLECTOR_SCALE, storedScale: 0.5 },
+    };
+    PRODUCTS.forEach(({ id, name }, i) => {
+      const plate = buildPlate(name, PLATE.width, 0.32);
+      plate.position.set((i - 1) * COLUMN, STORE_ROW - 0.17, PLATE.z);
+      this.store.add(plate);
+      this.scene.add(parts[id].object);
+      this.products.push({ id, plate, ...parts[id] });
+    });
+
+    this.bench.add(this.beaker.group, this.filterStand, this.tripod, this.flame);
+    this.scene.add(this.rack, this.store, this.bench, this.bubbles.mesh, this.stream.mesh, this.droplet);
     this.droplet.visible = false;
   }
 
@@ -249,89 +310,176 @@ export class MixLab extends Stage {
   /** Estante sobre la mesa, o al lado si así se ve más grande. */
   protected frame(width: number, height: number): Frame {
     const edge = 0.14;
-    const stacked = { width: COLUMN * 3 + 0.12, height: RACK_HEIGHT + BENCH_HEIGHT + edge };
-    const beside = { width: COLUMN * 6 + 0.4, height: RACK_HEIGHT + edge };
+    const stacked = { width: COLUMN * 3 + 0.12, height: RACK_HEIGHT + STORE_HEIGHT + BENCH_HEIGHT + edge };
+    const beside = { width: COLUMN * 6 + 0.4, height: STORE_HEIGHT + BENCH_HEIGHT + edge };
     const scale = (f: typeof stacked) => Math.min(width / f.width, height / f.height);
     const chosen = scale(stacked) >= scale(beside) ? stacked : beside;
     const bottom = -chosen.height / 2;
     if (chosen === stacked) {
       this.bench.position.set(0, bottom + edge, 0);
-      this.rack.position.set(0, bottom + edge + BENCH_HEIGHT, 0);
+      this.rack.position.set(0, bottom + edge + BENCH_HEIGHT + STORE_HEIGHT, 0);
     } else {
       const x = COLUMN * 1.5 + 0.1;
       this.bench.position.set(x, bottom + edge, 0);
       this.rack.position.set(-x, bottom + edge, 0);
     }
+    this.store.position.copy(this.bench.position).y += BENCH_HEIGHT;
     return { width: chosen.width, bottom, top: -bottom };
   }
 
-  /** Acepta una herramienta o `mesa`. */
+  /** Centro del recipiente sobre el que se trabaja, en x. */
+  private get targetX(): number { return this.mix().station === 'vaso' ? 0 : FUNNEL_X; }
+
+  private slot(id: ProductId): THREE.Vector3 {
+    return new THREE.Vector3((PRODUCTS.findIndex((p) => p.id === id) - 1) * COLUMN, STORE_ROW, 0.05).add(this.store.position);
+  }
+
+  /** Acepta una herramienta, `mesa`, un producto (`producto-sal`) o su lugar (`lugar-sal`). */
   protected position(id: string): THREE.Vector3 | null {
-    if (id === 'mesa') return new THREE.Vector3(0, 1, Z).add(this.bench.position);
+    if (id === 'mesa') return new THREE.Vector3(this.targetX, 1, Z).add(this.bench.position);
+    const [kind, name] = id.split('-');
+    if (kind === 'lugar') return this.slot(name as ProductId).add(new THREE.Vector3(0, 0.25, 0));
+    const product = kind === 'producto' && this.products.find((p) => p.id === name);
+    if (product) return this.middle(product);
     return this.tools.find((t) => t.id === id)?.object.position ?? null;
+  }
+
+  private middle({ object, middle }: Product): THREE.Vector3 {
+    return object.position.clone().add(new THREE.Vector3(0, middle * object.scale.y, 0));
   }
 
   grab(x: number, y: number, roll: number | null): string | null {
     this.release();
+    const mix = this.mix();
     const unit = this.toScreen(new THREE.Vector3(COLUMN, 0, 0)).x - this.toScreen(new THREE.Vector3()).x;
     let reach = unit * 0.62;
-    let nearest: Tool | null = null;
-    for (const tool of this.tools) {
-      if (!this.mix().canGrab(tool.id)) continue;
-      const p = this.screenPosition(tool.id)!;
+    const found: { tool?: Tool; product?: Product } = {};
+    const near = (point: THREE.Vector3) => {
+      const p = this.toScreen(point);
       const d = Math.hypot(p.x - x, p.y - y);
-      if (d < reach) { reach = d; nearest = tool; }
+      if (d >= reach) return false;
+      reach = d;
+      return true;
+    };
+    for (const tool of this.tools) if (mix.canGrab(tool.id) && near(tool.object.position)) found.tool = tool;
+    for (const product of this.products) {
+      if (mix.canTake(product.id) && near(this.middle(product))) { found.product = product; found.tool = undefined; }
     }
-    if (!nearest) return null;
-    this.held = { tool: nearest, x, y, touch: roll === null };
-    return nearest.id;
+    if (!found.tool && !found.product) return null;
+    this.held = { ...found, x, y, touch: roll === null, dwell: 0, judged: false };
+    if (found.tool && mix.active === found.tool.id) mix.paused = true;
+    return found.tool?.id ?? `producto-${found.product!.id}`;
   }
 
   get holding(): boolean { return this.held !== null; }
 
   move(x: number, y: number): void { if (this.held) Object.assign(this.held, { x, y }); }
 
-  /** Lo que se lleva en la mano está sobre la mesa. */
-  private get overBench(): boolean {
-    if (!this.held) return false;
-    const p = this.toWorld(this.held.x, this.held.y, Z).sub(this.bench.position);
-    return Math.abs(p.x) < COLUMN * 1.5 && p.y > -0.3 && p.y < BENCH_HEIGHT - 0.12;
+  /** Punto de la mano, medido desde la mesa. */
+  private handPoint({ x, y }: Held): THREE.Vector3 { return this.toWorld(x, y, Z).sub(this.bench.position); }
+
+  private overBench(held: Held): boolean {
+    const p = this.handPoint(held);
+    return Math.abs(p.x) < COLUMN * 1.5 && p.y > -0.3 && p.y < BENCH_HEIGHT - 0.05;
   }
 
   drop(): void {
-    if (this.held && this.overBench) this.mix().use(this.held.tool.id);
+    const { held } = this;
+    if (!held) return;
+    const mix = this.mix();
+    const over = this.overBench(held);
+    if (held.product) {
+      const p = this.toWorld(held.x, held.y, 0.05).sub(this.store.position);
+      const column = Math.round(p.x / COLUMN) + 1;
+      if (p.y > -0.1 && p.y < STORE_HEIGHT + 0.1 && PRODUCTS[column]) mix.store(held.product.id, PRODUCTS[column].id);
+    } else if (held.tool) {
+      const { id } = held.tool;
+      if (PLACED.includes(id)) {
+        if (mix.active !== id) { if (over) mix.begin(id); } else if (!over) mix.end();
+      } else if (!held.judged && over) {
+        // Se soltó enseguida: no alcanzó a hacer nada, pero se explica qué falta.
+        if (mix.active === id || mix.begin(id)) mix.end();
+      }
+    }
     this.release();
   }
 
-  release(): void { this.held = null; }
+  release(): void {
+    const mix = this.mix();
+    const id = this.held?.tool?.id;
+    if (id && mix.active === id) {
+      if (PLACED.includes(id)) mix.paused = false; else mix.end();
+    }
+    this.held = null;
+    this.hand = null;
+  }
+
+  /** Lo que se usa sin soltarlo: empieza al acercarse al recipiente y se detiene al alejarse. */
+  private work(held: Held, mix: Mixture, dt: number): void {
+    const id = held.tool?.id;
+    if (!id || PLACED.includes(id)) return;
+    const point = this.handPoint(held);
+    const away = Math.abs(point.x - this.targetX);
+    const using = mix.active === id;
+    const inside = this.overBench(held) && away < (using ? FAR : NEAR);
+    if (!inside) {
+      held.dwell = 0;
+      held.judged = false;
+      if (using) mix.end();
+      return;
+    }
+    if (using || held.judged) return;
+    held.dwell += dt;
+    if (held.dwell < DWELL) return;
+    held.judged = true;
+    mix.begin(id);
+  }
+
+  /** Cuánto se movió la bagueta. Se descarta el temblor de la mano. */
+  private stirring(mix: Mixture, dt: number): number {
+    if (!this.held || mix.active !== 'bagueta') { this.hand = null; return 0; }
+    const point = this.handPoint(this.held);
+    this.hand ??= point.clone();
+    const before = this.hand.clone();
+    this.hand.lerp(point, 1 - Math.exp(-dt * 20));
+    const motion = this.hand.distanceTo(before);
+    return motion > 0.5 * dt ? motion : 0;
+  }
 
   /** Dónde va cada herramienta mientras se usa o cuando queda montada. */
   private pose(tool: Tool, mix: Mixture): Pose | null {
-    const active = mix.busy?.tool === tool.id;
+    const active = mix.active === tool.id && !mix.paused;
     const inBeaker = mix.station === 'vaso';
     const on = (x: number, y: number, tilt = 0, scale = 1, z = Z): Pose => ({ at: new THREE.Vector3(x, y, z).add(this.bench.position), tilt, scale });
     // Punto sobre el que se vierte.
-    const x = inBeaker ? 0 : FUNNEL_X;
+    const x = this.targetX;
     const y = inBeaker ? 1.2 * BEAKER_SCALE : FUNNEL_Y + FUNNEL_SIZE;
     switch (tool.id) {
       case 'embudo':
         return active || !inBeaker ? on(FUNNEL_X, FUNNEL_Y + FUNNEL_SIZE / 2) : null;
-      case 'mechero':
-        return active || mix.saltG !== null ? on(CAPSULE.x, BURNER_SIZE / 2, 0, BURNER_SIZE) : null;
+      case 'mechero': return active ? on(CAPSULE.x, BURNER_SIZE / 2, 0, BURNER_SIZE) : null;
       case 'piceta': return active ? on(x + 0.45, y - 0.02, 0.12) : null;
       case 'acido': return active ? on(x + 0.56, y + 0.3, 1.78) : null;
-      case 'bagueta': return active ? on(Math.cos(this.time * 7) * 0.17, 1.02, 0.14, 1.55, Z + Math.sin(this.time * 7) * 0.17) : null;
+      case 'bagueta': {
+        if (!active) return null;
+        const side = THREE.MathUtils.clamp(this.hand?.x ?? 0, -0.32, 0.32);
+        const deep = THREE.MathUtils.clamp(0.9 - (this.hand?.y ?? 0.9), -0.28, 0.28);
+        return on(side, 1.02, -side * 0.4, 1.55, Z + deep);
+      }
       case 'estufa': return active ? on(FUNNEL_X, 0.66, 0, 1.25, 0.95) : null;
     }
   }
 
   update(dt: number): void {
     const mix = this.mix();
-    mix.tick(dt);
     // Al empezar, todo aparece ya en su estante.
     const ease = mix === this.shown ? 1 - Math.exp(-dt * 9) : 1;
     this.shown = mix;
     this.time += dt;
+    if (this.held) this.work(this.held, mix, dt);
+    const motion = this.stirring(mix, dt);
+    this.swirl += (Math.min(1, motion / Math.max(dt, 0.001) / 1.5) - this.swirl) * (1 - Math.exp(-dt * 4));
+    mix.tick(dt, motion);
     const pulse = 0.5 + 0.5 * Math.sin(this.time * 5);
     for (const tool of this.tools) {
       const { object } = tool;
@@ -339,40 +487,61 @@ export class MixLab extends Stage {
       const pose = this.pose(tool, mix);
       const goal = pose?.at ?? (held ? this.toWorld(held.x, held.y) : tool.home.clone().add(this.rack.position));
       if (held?.touch && !pose) goal.y += TOUCH_LIFT;
-      object.position.lerp(goal, ease);
+      // La bagueta sigue la mano de cerca.
+      object.position.lerp(goal, pose && tool.id === 'bagueta' ? 1 - Math.exp(-dt * 22) : ease);
       object.rotation.z += ((pose?.tilt ?? 0) - object.rotation.z) * ease;
       object.scale.setScalar(object.scale.x + ((pose?.scale ?? (held ? 1.2 : 1)) - object.scale.x) * ease);
-      bringForward(object, held !== null || mix.busy?.tool === tool.id);
+      bringForward(object, held !== null || mix.active === tool.id);
       if (tool.bottle) {
-        tool.bottle.cap.visible = !held && mix.busy?.tool !== 'acido';
+        tool.bottle.cap.visible = !held && mix.active !== 'acido';
         // El nivel se calcula con la inclinación del grupo de afuera.
         tool.bottle.update(object.rotation.z);
       }
-      const lit = mix.reveal === tool.id ? 0.35 + 0.65 * pulse : 0;
-      tool.plate.material.color.lerpColors(PLAIN, LIT, lit);
+      // En básico se señala también a dónde devolver lo que ya terminó de calentar.
+      const back = mix.mode === 'basico' && mix.active === tool.id && PLACED.includes(tool.id) && tool.id !== 'embudo' && mix.enough;
+      tool.plate.material.color.lerpColors(PLAIN, LIT, mix.reveal === tool.id || back ? 0.35 + 0.65 * pulse : 0);
+    }
+    for (const product of this.products) {
+      const { object, id } = product;
+      const held = this.held?.product === product ? this.held : null;
+      const slot = mix.stored.get(id);
+      let goal: THREE.Vector3;
+      let scale = product.scale;
+      if (held) {
+        goal = this.toWorld(held.x, held.y);
+        goal.y += (held.touch ? TOUCH_LIFT : 0) - product.middle * scale;
+      } else if (slot) {
+        scale = product.storedScale;
+        goal = this.slot(slot);
+        goal.y += product.base * scale;
+      } else goal = product.bench.clone().add(this.bench.position);
+      object.position.lerp(goal, ease);
+      object.scale.setScalar(object.scale.x + (scale - object.scale.x) * ease);
+      bringForward(object, held !== null);
+      const lost = held && mix.misstored.filter((m) => m.product === id).length >= 2;
+      product.plate.material.color.lerpColors(PLAIN, LIT, lost ? 0.35 + 0.65 * pulse : 0);
     }
     this.updateBench(mix, dt);
     this.render(dt);
   }
 
   private updateBench(mix: Mixture, dt: number): void {
-    const { busy, sample, station } = mix;
-    const p = mix.progress;
-    const doing = (tool: ToolId) => (busy?.tool === tool ? p : 0);
-    /** Avance de lo que ocurre después de que la herramienta llega a su sitio. */
-    const acting = (tool: ToolId, from = 0.3) => smoothstep(doing(tool), from, 1);
-    const wash = doing('piceta');
+    const { sample, station } = mix;
+    const using = (tool: ToolId) => mix.active === tool && !mix.paused;
     const inBeaker = station === 'vaso';
-    const filtering = busy?.tool === 'embudo';
+    const filtering = mix.active === 'embudo';
+    const p = mix.filter;
     const origin = this.bench.position;
     this.stream.mesh.visible = this.droplet.visible = false;
     let bubbling = 0;
+    const attack = using('acido') ? (mix.station === 'papel' && mix.acidInBeaker ? 0.1 : 1) : 0;
+    this.fizz += (attack - this.fizz) * (1 - Math.exp(-dt * (attack ? 4 : 1.2)));
 
     // Sólido que queda sin disolver, contando lo que está ocurriendo.
-    const saltLeft = mix.stirred ? 0 : mix.solutionMl ? lerp(0.3, 0, acting('bagueta', 0.1)) : lerp(1, 0.3, inBeaker ? Math.max(acting('piceta'), acting('acido')) : 0);
-    const limeLeft = mix.acidInBeaker || mix.acidOnPaper ? 0 : 1 - acting('acido');
-    const washedSalt = inBeaker ? 1 : mix.washed ? 0 : 1 - acting('piceta');
-    const solids = sample.sal * saltLeft * washedSalt + sample.caliza * limeLeft + sample.arena;
+    const wet = Math.min(1, mix.solutionMl / ACID_ML);
+    const saltLeft = lerp(1, 0.3, wet) * (1 - mix.stir);
+    const limeLeft = 1 - Math.max(mix.acidMl, mix.paperAcidMl) / ACID_ML;
+    const solids = sample.sal * saltLeft * (1 - mix.rinsed) + sample.caliza * limeLeft + sample.arena;
     const tone = MIXED.clone().lerp(SAND, smoothstep(sample.arena / solids, 0.3, 1));
 
     // Vaso con la mezcla; al filtrar se inclina sobre el embudo.
@@ -389,20 +558,18 @@ export class MixLab extends Stage {
       beaker.position.set(lerp(0, spout.x - tip.x, lift), lerp(0, spout.y - tip.y, lift), Z);
       beaker.rotation.z = tilt;
       beaker.scale.setScalar(k);
-      const added = Math.max(busy?.tool === 'piceta' ? acting('piceta') * 20 : 0, busy?.tool === 'acido' ? acting('acido') * 15 : 0);
-      const ml = (mix.solutionMl + added) * (1 - pouring);
-      const cloudy = Math.max(doing('bagueta') > 0 ? Math.sin(Math.min(1, p * 1.1) * Math.PI) : 0, bubbling);
+      const ml = mix.solutionMl * (1 - pouring);
+      const cloudy = this.swirl;
       this.beaker.setLiquid(WATERY.clone().lerp(MIXED, cloudy * 0.7), lerp(CLEAR, 0.75, cloudy), WATERY);
       this.beaker.clip(lift > 0.05 ? origin.y + spout.y : null);
-      if (busy?.tool === 'bagueta') this.beaker.disturb(0.9);
+      if (this.swirl > 0.1) this.beaker.disturb(this.swirl);
       this.beaker.update(dt, ml / 50, 0);
       this.pile.material.color.copy(tone);
-      const swirl = doing('bagueta') > 0 ? 1 - 0.35 * Math.sin(Math.min(1, p) * Math.PI) : 1;
-      this.pile.scale.set(1, Math.max(0.001, 0.26 * (solids / 3) * swirl * (1 - pouring)), 1);
+      this.pile.scale.set(1, Math.max(0.001, 0.26 * (solids / 3) * (1 - 0.35 * this.swirl) * (1 - pouring)), 1);
       this.pile.visible = pouring < 0.98;
       const surface = origin.y + this.beaker.surfaceY * k;
-      if (busy?.tool === 'acido' && p > 0.3) {
-        bubbling = (mix.acidInBeaker ? 0.1 : 1) * Math.sin(smoothstep(p, 0.3, 1) * Math.PI);
+      bubbling = this.fizz;
+      if (bubbling > 0.02) {
         this.bubbles.show(new THREE.Vector3(origin.x, origin.y + 0.2, Z), 0.5, Math.max(0.05, surface - origin.y - 0.2), this.time, bubbling);
       }
       if (filtering && pouring > 0.02 && pouring < 0.97) {
@@ -413,26 +580,34 @@ export class MixLab extends Stage {
     // Filtración
     const filtered = !inBeaker;
     const shown = filtered || (filtering && p > 0.02);
-    for (const part of [this.filterStand, this.collector.group]) part.visible = shown;
+    this.filterStand.visible = this.collector.group.visible = shown;
     this.residue.visible = filtered || pouring > 0.05;
     this.residue.material.color.copy(tone);
+    this.residue.visible &&= mix.sandG === null;
     const size = Math.cbrt((solids / 2.2) * (filtered ? 1 : pouring));
     this.residue.scale.setScalar(Math.max(0.001, size));
     // Al usar ácido o agua sobre el papel se recoge en otro vaso, para no ensuciar el filtrado.
-    const waste = (mix.acidOnPaper ? 15 : 0) + (mix.washed ? 14 : 0) + (filtered ? acting('acido') * 15 + acting('piceta') * 14 : 0);
+    const waste = Math.min(45, mix.paperAcidMl + Math.max(mix.washMl, mix.rinsed * WATER_ML));
     const collected = waste > 0 ? waste : filtered ? mix.solutionMl - 5 : mix.solutionMl * smoothstep(p, 0.45, 1);
     this.collector.setLiquid(WATERY, CLEAR + 0.08, WATERY);
     this.collector.update(dt, shown ? collected / 50 : 0, 0);
-    if (filtered && busy) {
-      if (busy.tool === 'acido' || busy.tool === 'piceta') this.pourInto(FUNNEL_X, origin.y + FUNNEL_Y + 0.78, mix);
-      if (busy.tool === 'acido' && p > 0.3) {
-        const fizz = (mix.acidInBeaker ? 0.08 : 1) * Math.sin(smoothstep(p, 0.3, 1) * Math.PI);
-        this.bubbles.show(new THREE.Vector3(origin.x + FUNNEL_X, origin.y + FUNNEL_Y + 0.66, Z), 0.24, 0.34, this.time, fizz);
-        bubbling = fizz;
+    if (filtered) {
+      this.pourInto(FUNNEL_X, origin.y + FUNNEL_Y + 0.78, mix);
+      if (this.fizz > 0.02) {
+        bubbling = this.fizz;
+        this.bubbles.show(new THREE.Vector3(origin.x + FUNNEL_X, origin.y + FUNNEL_Y + 0.66, Z), 0.24, 0.34, this.time, bubbling);
       }
     }
-    if (bubbling <= 0) this.bubbles.mesh.visible = false;
-    const dripping = (filtering && p > 0.45) || (filtered && wash > 0.35) || (filtered && doing('acido') > 0.35);
+    const boiling = using('mechero') && mix.heat > 0.12 && mix.heat < 1;
+    const jumping = using('mechero') && mix.mode === 'avanzado' && mix.heat > OVERHEAT;
+    if (boiling || jumping) {
+      bubbling = jumping ? 0.5 : 0.7;
+      const at = this.capsule.position.clone();
+      at.y += jumping ? 0 : 0.02;
+      this.bubbles.show(at, 0.24, jumping ? 0.5 : 0.1, this.time, bubbling);
+    }
+    if (bubbling <= 0.02) this.bubbles.mesh.visible = false;
+    const dripping = (filtering && p > 0.45) || (filtered && (using('piceta') || using('acido')));
     if (dripping) {
       const t = (this.time * 2.6) % 1;
       const from = origin.y + FUNNEL_Y - 0.04;
@@ -441,30 +616,34 @@ export class MixLab extends Stage {
     }
 
     // Evaporación
-    const boil = doing('mechero');
-    const dry = mix.saltG !== null ? 1 : smoothstep(boil, 0.3, 0.95);
+    const dry = smoothstep(mix.heat, 0.15, 1);
     this.tripod.visible = this.capsule.visible = filtered;
     this.aliquot.visible = dry < 0.99;
     this.aliquot.scale.setScalar(lerp(1, 0.62, dry));
     this.aliquot.position.y = lerp(0.27, 0.12, dry);
-    this.crust.material.opacity = smoothstep(dry, 0.55, 1);
-    this.flame.visible = boil > 0.2 && boil < 0.97;
+    this.crust.visible = dry > 0.5;
+    this.crust.scale.setScalar(Math.max(0.01, smoothstep(dry, 0.5, 1)));
+    this.flame.visible = using('mechero');
     this.flame.scale.set(1, 0.9 + 0.1 * Math.sin(this.time * 31) + 0.06 * Math.sin(this.time * 47), 1);
 
-    const oven = doing('estufa');
-    this.ovenGlow.emissiveIntensity = oven > 0 ? Math.sin(smoothstep(oven, 0.15, 1) * Math.PI) * 0.9 : 0;
+    const arena = this.products.find((product) => product.id === 'arena')!.object;
+    arena.visible = mix.sandG !== null;
+    this.heap.material.color.copy(tone);
+    this.heap.scale.setScalar(Math.cbrt(solids / 1.5));
+
+    const glow = using('estufa') ? 0.9 : 0;
+    this.ovenGlow.emissiveIntensity += (glow - this.ovenGlow.emissiveIntensity) * (1 - Math.exp(-dt * 4));
   }
 
   /** Chorro de la piceta o del frasco de ácido. */
   private pourInto(x: number, toY: number, mix: Mixture): void {
-    const { busy } = mix;
-    if (!busy || mix.progress < 0.28 || mix.progress > 0.93) return;
-    if (busy.tool === 'piceta') {
+    const { active } = mix;
+    if (active === 'piceta') {
       const { object } = this.tool('piceta');
       // Punta del tubo de la piceta, en sus medidas centradas.
       const tip = object.localToWorld(new THREE.Vector3(-0.5 / 1.38, 1.15 / 1.38 - 0.5, 0));
-      this.stream.show(tip, toY, -0.3, WATERY, 0.45, this.time);
-    } else if (busy.tool === 'acido') {
+      if (Math.abs(tip.x - this.bench.position.x - x) < 0.4) this.stream.show(tip, toY, -0.3, WATERY, 0.45, this.time);
+    } else if (active === 'acido') {
       const { object } = this.tool('acido');
       const mouth = object.localToWorld(new THREE.Vector3(0, BOTTLE_HALF * 0.94 + 0.02, 0));
       mouth.y -= 0.08;

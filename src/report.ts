@@ -1,5 +1,5 @@
 import { MATERIALS, MODE_NAMES, QUESTION, type Mode, Sorting } from './materials';
-import { FAULTS, grams, percent, type Mixture, STEPS, TOOLS, toolName, type Composition } from './mixture';
+import { FAULTS, grams, percent, type Mixture, STEPS, TOOLS, toolName, type Composition, PRODUCTS, STORE_GOAL, TOTAL_STEPS, type ProductId } from './mixture';
 import { BAD, formatDate, formatDuration, GOOD, GREY, plural, Sheet, type Cell } from './sheet';
 
 const BLANK = '______________________________';
@@ -56,6 +56,8 @@ async function sortingReport(sorting: Sorting, student: string, date: Date, logo
   return sheet.save();
 }
 
+const productName = (id: ProductId) => PRODUCTS.find((p) => p.id === id)!.name;
+
 async function mixtureReport(mix: Mixture, student: string, date: Date, logo?: Uint8Array): Promise<Uint8Array> {
   const sheet = await Sheet.create('Separación de una mezcla', logo);
   const advanced = mix.mode === 'avanzado';
@@ -63,12 +65,13 @@ async function mixtureReport(mix: Mixture, student: string, date: Date, logo?: U
   opening(sheet, mix, student, date,
     mix.phase === 'completo' && result ? 'faltaron cálculos'
       : advanced ? `hizo ${plural(mix.used.length, 'operación', 'operaciones')}, sin llegar al pesado final`
-      : `hizo ${mix.used.length} de ${STEPS.length} pasos`);
+      : `hizo ${mix.used.length} de ${TOTAL_STEPS} pasos`);
   const failedSteps = new Set(wrong.map((w) => w.step));
-  const right = mix.used.filter((_, i) => !failedSteps.has(i)).length;
+  const allStored = mix.allStored;
+  const right = mix.used.filter((_, i) => !failedSteps.has(i)).length + (allStored && !mix.misstored.length ? 1 : 0);
   sheet.figures([
     advanced ? [String(faults.length), faults.length === 1 ? 'error de procedimiento' : 'errores de procedimiento']
-      : [`${right} de ${STEPS.length}`, 'pasos al primer intento'],
+      : [`${right} de ${TOTAL_STEPS}`, 'pasos al primer intento'],
     [`${mix.rightCalculations} de 3`, advanced ? 'cálculos correctos' : 'cálculos al primer intento'],
     [String(wrong.length), `${wrong.length === 1 ? 'elección' : 'elecciones'} ${advanced ? 'sin efecto' : wrong.length === 1 ? 'equivocada' : 'equivocadas'}`],
   ]);
@@ -100,6 +103,24 @@ async function mixtureReport(mix: Mixture, student: string, date: Date, logo?: U
         { text: `${i + 1}. ${step.goal}` },
         { text: misses ? plural(misses, 'error', 'errores') : done ? 'Acierto' : 'Sin hacer', bold: true, color: misses ? BAD : done ? GOOD : GREY },
         { text: wrongAt(i) },
+      ];
+    }).concat([[
+      { text: `${TOTAL_STEPS}. ${STORE_GOAL}` },
+      {
+        text: mix.misstored.length ? plural(mix.misstored.length, 'error', 'errores') : allStored ? 'Acierto' : 'Sin hacer',
+        bold: true, color: mix.misstored.length ? BAD : allStored ? GOOD : GREY,
+      },
+      { text: [...new Set(mix.misstored.map((m) => productName(m.product).toLowerCase()))].join(', ') },
+    ]]));
+  }
+
+  if (advanced && mix.stored.size) {
+    sheet.heading('Estante de productos');
+    sheet.table([167, 340], ['Producto', 'Dónde lo guardó'], mix.products.map((id): Cell[] => {
+      const slot = mix.stored.get(id);
+      return [
+        { text: productName(id), bold: true },
+        { text: slot ? (slot === id ? 'En su lugar' : `En el lugar de: ${productName(slot).toLowerCase()}`) : 'Sin guardar', bold: true, color: slot ? (slot === id ? GOOD : BAD) : GREY },
       ];
     }));
   }

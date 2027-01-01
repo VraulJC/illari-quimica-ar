@@ -5,7 +5,7 @@ App web para Android que enseña química básica. El laboratorio 3D aparece sob
 ## Niveles
 
 1. **Materiales de laboratorio**: listo. Se ordenan 12 materiales llevándolos a su nombre. En básico se corrige en el momento; en avanzado los errores quedan puestos hasta entregar. Se pide un nombre o pseudónimo al empezar y al final se envía o descarga un reporte en PDF con los aciertos y errores. Se puede finalizar antes de completarla.
-2. **Separación de una mezcla**: listo. Se separan sal, caliza y arena y se calcula la composición. En avanzado los errores de procedimiento alteran las masas.
+2. **Separación de una mezcla**: listo. Se separan sal, caliza y arena y se calcula la composición. Se vierte, agita y calienta a mano, con una barra de avance, y los productos se guardan en un estante. En avanzado los errores de procedimiento alteran las masas.
 3. **Ácidos y bases** (secundaria, básico): listo.
 4. **Concentraciones** (secundaria, avanzado): pendiente.
 5. **Estequiometría** (preuniversitario): pendiente.
