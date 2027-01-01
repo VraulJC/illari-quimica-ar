@@ -302,6 +302,10 @@ function grab(x: number, y: number, roll: number | null): void {
 }
 
 function whyNot(id: string): string {
+  if (onBench()) {
+    const { active } = experiment();
+    return active === 'estufa' ? 'Primero toma la estufa y devuélvela a su estante.' : active === 'mechero' ? 'Primero toma el mechero y devuélvelo a su estante.' : '';
+  }
   if (activity !== 'acidos') return '';
   if (id === 'gotero') return level.phase === 'verter' ? 'Primero llena el vaso hasta la marca de 50 mL.' : '';
   if (level.tested.includes(id)) return 'Esa sustancia ya está en la escala. Elige otra.';
@@ -314,9 +318,9 @@ const progress = (): string => (activity === 'acidos' ? `${level.phase} ${level.
   : onBench() ? benchProgress()
   : `${sorting.phase} ${sorting.round} ${[...sorting.placed]} ${sorting.totalMisses}`);
 function benchProgress(): string {
-  const { phase, active, enough, used, wrong, stored, misstored, message } = experiment();
+  const { phase, active, enough, used, wrong, stored, misstored, message, refused } = experiment();
   const { choosing, runs } = onBench()!.series;
-  return [phase, active, enough, used.length, wrong.length, [...stored], misstored.length, message, choosing, runs.size].join(' ');
+  return [phase, active, enough, used.length, wrong.length, [...stored], misstored.length, message, refused, choosing, runs.size].join(' ');
 }
 let shownProgress = '';
 

@@ -381,7 +381,12 @@ export abstract class WorkBench<P extends BenchPractice> extends Stage {
       const id = this.carried(product);
       if (id && mix.canTake(id) && near(this.middle(product))) { found.product = product; found.tool = undefined; }
     }
-    if (!found.tool && !found.product) return null;
+    if (!found.tool && !found.product) {
+      // Mientras algo sigue calentando no se usa nada más: se avisa en vez de no responder.
+      if (!this.tools.some((t) => t.id === mix.active && t.placed === 'retira')) return null;
+      const wanted = [...this.tools.filter((t) => t.object.visible), ...this.products].filter((item) => near(this.middle(item))).at(-1);
+      return wanted?.id ?? null;
+    }
     this.held = { ...found, x, y, touch: roll === null, dwell: 0, judged: false };
     if (found.tool && mix.active === found.tool.id) mix.paused = true;
     return found.tool?.id ?? `producto-${this.carried(found.product!)}`;

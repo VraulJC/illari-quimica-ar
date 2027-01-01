@@ -90,7 +90,7 @@ export const OUTCOMES: { id: OutcomeId; name: string; hint: string }[] = [
 
 export type SlipId = 'volumen' | 'agitar' | 'lavar';
 export const SLIPS: Record<SlipId, { short: string; text: string }> = {
-  volumen: { short: 'agregar KI de más', text: 'Se agregaron más de 15 mL de KI. Como era el limitante, se formó más PbI₂ que el calculado para 15 mL.' },
+  volumen: { short: 'no medir bien los 15 mL de KI', text: 'No se agregaron 15 mL de KI. Como era el limitante, con más KI se forma más PbI₂ que el calculado, y con menos, menos.' },
   agitar: { short: 'agitar muy poco', text: 'No se agitó lo suficiente. Parte de los reactivos no se encontró y se formó menos PbI₂.' },
   lavar: { short: 'no lavar el sólido', text: 'No se lavó el sólido. Quedaron sales disueltas que, al secarse, aumentaron la masa.' },
 };
@@ -101,6 +101,8 @@ export const DROPS = 5;
 const MOST_ML = 22;
 /** Diferencia de volumen que no se considera un error. */
 const TOLERANCE_ML = 1;
+/** En avanzado se puede seguir desde aquí: el Pb²⁺ sobra aunque se haya vertido todo el KI que cabe. */
+const LEAST_ML = 12;
 const POUR_ML_S = 5.8;
 /** En avanzado se vierte rápido y, cerca de la marca, despacio: así da tiempo de detenerse. */
 const FAST_ML_S = 7.5;
@@ -143,9 +145,11 @@ export class Precipitation extends Routine<InstrumentId, OutcomeId> {
     return [this.reaction.goal, 'Agrega el reactivo que falta', 'Separa el sólido del líquido', 'Guarda cada producto en su lugar'];
   }
   ml(id: ReagentId): number { return this.poured.get(id) ?? 0; }
-  private full(id: ReagentId): boolean { return this.ml(id) >= REAGENTS[id].ml; }
+  /** Volumen con el que ya se puede seguir. */
+  private least(id: ReagentId): number { return this.mode === 'avanzado' ? LEAST_ML : REAGENTS[id].ml; }
+  private full(id: ReagentId): boolean { return this.ml(id) >= this.least(id); }
   /** Cuánto de la reacción ya pudo ocurrir, de 0 a 1. */
-  get formed(): number { return Math.min(1, ...this.reaction.reagents.map((id) => this.ml(id) / REAGENTS[id].ml)); }
+  get formed(): number { return Math.min(1, ...this.reaction.reagents.map((id) => this.ml(id) / this.least(id))); }
   get solutionMl(): number { return [...this.poured.values()].reduce((a, b) => a + b, 0); }
   get filtered(): boolean { return this.filter >= 1 && this.active !== 'vaso'; }
   get washed(): boolean { return this.washMl >= WASH_ML; }
@@ -162,7 +166,10 @@ export class Precipitation extends Routine<InstrumentId, OutcomeId> {
 
   /** En básico, tras dos errores en un paso se ilumina lo que toca usar. */
   get reveal(): InstrumentId | null {
-    if (this.mode !== 'basico' || this.phase !== 'practica' || this.step > 1) return null;
+    if (this.phase !== 'practica') return null;
+    // No es una pista: señala lo que quedó a medias.
+    if (this.refused && this.pending) return this.pending.tool;
+    if (this.mode !== 'basico' || this.step > 1) return null;
     return this.wrong.filter((w) => w.step === this.step).length >= 2 ? this.reaction.reagents.find((id) => !this.full(id))! : null;
   }
 
@@ -182,7 +189,7 @@ export class Precipitation extends Routine<InstrumentId, OutcomeId> {
         case 'bagueta': return !both ? 'Todavía falta un reactivo en el vaso.' : this.stir >= 1 ? 'La mezcla ya está agitada.' : null;
         case 'piceta': return 'El agua se necesita después, para lavar el sólido.';
         case 'mechero': case 'estufa': return 'Primero hay que separar el sólido del líquido.';
-        default: return this.full(tool as ReagentId) ? 'El vaso ya tiene ese reactivo.' : null;
+        default: return this.ml(tool as ReagentId) >= REAGENTS[tool as ReagentId].ml - TOLERANCE_ML ? 'El vaso ya tiene ese reactivo.' : null;
       }
     }
     switch (tool) {
@@ -197,7 +204,7 @@ export class Precipitation extends Routine<InstrumentId, OutcomeId> {
 
   protected get pending(): { tool: InstrumentId; text: string } | null {
     for (const [id, ml] of this.poured) {
-      if (some(ml, REAGENTS[id].ml)) return { tool: id, text: `Van ${Math.floor(ml)} de ${REAGENTS[id].ml} mL. Completa el ${REAGENTS[id].formula}.` };
+      if (some(ml, this.least(id))) return { tool: id, text: `Van ${Math.floor(ml)} de ${REAGENTS[id].ml} mL. Completa el ${REAGENTS[id].formula}.` };
     }
     for (const [id, n] of this.drops) if (some(n, DROPS)) return { tool: id, text: `Faltan gotas de ${REAGENTS[id].formula} en su tubo.` };
     if (some(this.filter, 1)) return { tool: 'vaso', text: 'Falta filtrar parte de la mezcla.' };
@@ -233,7 +240,7 @@ export class Precipitation extends Routine<InstrumentId, OutcomeId> {
   get enough(): boolean {
     const { active } = this;
     if (!active) return false;
-    if (isReagent(active)) return this.filtered ? (this.drops.get(active) ?? 0) >= DROPS : this.full(active);
+    if (isReagent(active)) return this.filtered ? (this.drops.get(active) ?? 0) >= DROPS : this.ml(active) >= REAGENTS[active].ml;
     switch (active) {
       case 'bagueta': return this.stir >= 1;
       case 'vaso': return this.filter >= 1;
@@ -255,7 +262,7 @@ export class Precipitation extends Routine<InstrumentId, OutcomeId> {
       }
       const now = this.ml(active);
       if (this.mode === 'basico') return { text: `${formula}: ${Math.floor(now)} de ${ml} mL`, value: now / ml, state };
-      return { text: `${formula}: ${number(now, 1)} mL. Detente en ${ml} mL`, value: now / MOST_ML, mark: ml / MOST_ML, state: now > ml + TOLERANCE_ML ? 'exceso' : state };
+      return { text: `${formula}: ${number(now, 1)} mL. Detente en ${ml} mL`, value: now / MOST_ML, mark: ml / MOST_ML, state: now > ml + TOLERANCE_ML ? 'exceso' : now >= ml - TOLERANCE_ML ? 'listo' : 'curso' };
     }
     const part = (what: string, value: number, done: string): Gauge => ({ text: value >= 1 ? done : `${what}: ${Math.floor(value * 100)} %`, value, state });
     switch (active) {
@@ -271,7 +278,7 @@ export class Precipitation extends Routine<InstrumentId, OutcomeId> {
   end(): void {
     const tool = this.active;
     if (!tool) return;
-    if (this.enough) return this.conclude(tool);
+    if (this.enough || (isReagent(tool) && !this.filtered && this.full(tool))) return this.conclude(tool);
     this.active = null;
     this.paused = false;
     if (tool === 'bagueta' && this.stir > 0) {
@@ -296,7 +303,9 @@ export class Precipitation extends Routine<InstrumentId, OutcomeId> {
         // El KI se acabó: queda Pb²⁺ disuelto, que precipita con más I⁻.
         this.message = tool === 'yoduro' ? 'Con KI, el filtrado se puso amarillo.' : 'Con Pb(NO₃)₂, el filtrado no cambió.';
       } else {
-        this.note(`${number(this.ml(tool), this.mode === 'avanzado' ? 1 : 0)} mL de ${formula}`);
+        const total = `${number(this.ml(tool), this.mode === 'avanzado' ? 1 : 0)} mL`;
+        const again = this.used.some((text) => text.endsWith(`mL de ${formula}`));
+        this.note(again ? `${formula} hasta ${total}` : `${total} de ${formula}`);
         this.message = this.formed >= 1 ? `Apareció un ${reaction.name.toLowerCase()}.` : `El vaso tiene ${formula}.`;
       }
       return;
@@ -367,7 +376,7 @@ export class Precipitation extends Routine<InstrumentId, OutcomeId> {
   get slips(): SlipId[] {
     if (this.massG === null || this.mode === 'basico') return [];
     const slips: SlipId[] = [];
-    if (this.ml('yoduro') > REAGENTS.yoduro.ml + TOLERANCE_ML) slips.push('volumen');
+    if (Math.abs(this.ml('yoduro') - REAGENTS.yoduro.ml) > TOLERANCE_ML) slips.push('volumen');
     if (this.stir < 1) slips.push('agitar');
     if (!this.washed) slips.push('lavar');
     return slips;

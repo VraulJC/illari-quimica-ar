@@ -454,6 +454,26 @@ describe('precipitación', () => {
     const extra = at(GOOD.slice(1), (p) => { p.begin('yoduro'); p.tick(6); p.end(); });
     expect([extra.slips, extra.massG! > good]).toEqual([['volumen'], true]);
   });
+  it('en avanzado, quedarse un poco corto no bloquea el otro reactivo', () => {
+    const p = new Precipitation(null, () => 0.5);
+    const pour = (tool: InstrumentId, until: number) => {
+      expect(p.begin(tool)).toBe(true);
+      while (p.ml(tool as 'plomo') < until) p.tick(0.02);
+      p.end();
+    };
+    pour('yoduro', 13);
+    pour('plomo', 14.5);
+    expect([p.formed, p.unfinished]).toEqual([1, false]);
+    // Aún se puede completar.
+    pour('yoduro', 15);
+    expect([p.used.at(-1)!.startsWith('KI hasta 15,'), p.begin('yoduro')]).toEqual([true, false]);
+    const short = new Precipitation(null, () => 0.5);
+    short.begin('yoduro');
+    while (short.ml('yoduro') < 12.5) short.tick(0.02);
+    short.end();
+    run(short, GOOD.slice(1));
+    expect([short.slips, short.ready]).toEqual([['volumen'], true]);
+  });
   it('en avanzado exige completar lo que quedó a medias y rechaza lo que no sirve', () => {
     const p = new Precipitation();
     expect(['vaso', 'bagueta', 'piceta', 'estufa'].map((t) => p.begin(t as InstrumentId))).toEqual([false, false, false, false]);
@@ -461,7 +481,7 @@ describe('precipitación', () => {
     p.tick(1);
     p.end();
     const before = p.wrong.length;
-    expect([p.begin('plomo'), p.unfinished, p.wrong.length]).toEqual([false, true, before]);
+    expect([p.begin('plomo'), p.unfinished, p.wrong.length, p.reveal]).toEqual([false, true, before, 'yoduro']);
     run(p, ['yoduro', 'plomo', 'vaso', 'yoduro']);
     expect([p.drops.get('yoduro'), p.begin('yoduro'), p.ready]).toEqual([TUBE_DROPS, false, false]);
   });
