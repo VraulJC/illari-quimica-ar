@@ -20,7 +20,7 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, text = '', className 
   node.className = className;
   return node;
 };
-const button = (text: string, onClick: () => void, className = '') => {
+const button = (text: string, onClick: (e: MouseEvent) => void, className = '') => {
   const node = el('button', text, className);
   node.type = 'button';
   node.onclick = onClick;
@@ -228,7 +228,7 @@ function whyNot(id: string): string {
 /** Cambia cuando el panel debe decir otra cosa. */
 const progress = () => (activity === 'acidos'
   ? `${level.phase} ${level.current?.id}`
-  : `${sorting.phase} ${sorting.round} ${sorting.placed.size} ${[...sorting.misses.values()].reduce((a, b) => a + b, 0)}`);
+  : `${sorting.phase} ${sorting.round} ${sorting.placed.size} ${sorting.totalMisses}`);
 let shownProgress = '';
 
 let previous = 0;
@@ -277,6 +277,8 @@ interface Talk {
   title: string;
   body: string;
   numbers?: string;
+  /** Algo que llenar, debajo del texto. */
+  field?: HTMLElement;
   actions?: HTMLButtonElement[];
 }
 
@@ -314,7 +316,7 @@ function talkSorting(): Talk {
   if (phase === 'pregunta') {
     return {
       title: QUESTION.question,
-      body: sorting.wrongOption?.feedback ?? 'Pregunta final. Piensa en cuál mide con más exactitud.',
+      body: sorting.wrongOptions.at(-1)?.feedback ?? 'Pregunta final. Piensa en cuál mide con más exactitud.',
       actions: QUESTION.options.map((option) => act(option.text, () => {
         sorting.answer(option);
         if (sorting.phase === 'completo') localStorage.setItem(DONE_KEYS.materiales, '1');
@@ -323,11 +325,43 @@ function talkSorting(): Talk {
   }
   const { missed } = sorting;
   return {
-    title: `Correcto. Ubicaste ${MATERIALS.length - missed.length} de ${MATERIALS.length} al primer intento`,
-    body: `${QUESTION.options.find((o) => o.correct)!.feedback}${
-      missed.length ? ` Conviene repasar: ${list(missed.map((m) => m.name.toLowerCase().replace('erlenmeyer', 'Erlenmeyer').replace('bunsen', 'Bunsen')))}.` : ''}`,
-    actions: [act('Repetir', () => { sorting = new Sorting(); }), button('Volver al inicio', exit, 'primary')],
+    title: `Ubicaste ${MATERIALS.length - missed.length} de ${MATERIALS.length} al primer intento`,
+    body: `${QUESTION.options.find((o) => o.correct)!.feedback} Descarga tu reporte con los aciertos y errores.`,
+    field: nameField(),
+    actions: [
+      button('Descargar reporte en PDF', (e) => void saveReport(e.currentTarget as HTMLButtonElement), 'primary wide'),
+      act('Repetir', () => { sorting = new Sorting(); }),
+      button('Volver al inicio', exit),
+    ],
   };
+}
+
+function nameField(): HTMLElement {
+  const label = el('label', 'Nombre para el reporte (opcional)');
+  const input = el('input');
+  Object.assign(input, { id: 'student', type: 'text', maxLength: 60, autocomplete: 'name', enterKeyHint: 'done' });
+  input.onkeydown = (e) => { if (e.key === 'Enter') input.blur(); };
+  label.append(input);
+  return label;
+}
+
+/** El PDF se arma en el teléfono; ni el nombre ni los resultados salen de él. */
+async function saveReport(source: HTMLButtonElement): Promise<void> {
+  const text = source.textContent;
+  source.disabled = true;
+  source.textContent = 'Creando el reporte…';
+  try {
+    const { buildReport, download } = await import('./report');
+    const now = new Date();
+    const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
+    download(await buildReport(sorting, $<HTMLInputElement>('student').value, now), `illari-materiales-${day}.pdf`);
+    source.textContent = text;
+  } catch (error) {
+    console.error(error);
+    source.textContent = 'No se pudo crear. Intentar otra vez';
+  } finally {
+    source.disabled = false;
+  }
 }
 
 function talk(): Talk {
@@ -410,9 +444,10 @@ function talk(): Talk {
 
 function renderPanel(): void {
   shownProgress = progress();
-  const { title, body, numbers, actions = [] } = talk();
-  const message = [el('h2', title), el('p', notice || body)];
+  const { title, body, numbers, field, actions = [] } = talk();
+  const message: HTMLElement[] = [el('h2', title), el('p', notice || body)];
   if (numbers) message.push(el('p', numbers, 'numbers'));
+  if (field) message.push(field);
   $('message').replaceChildren(...message);
   $('actions').replaceChildren(...actions);
   renderScale();

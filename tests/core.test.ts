@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { classify, formatScientific, hydrogenConcentration, indicatorColorName, pHFromHydrogen, universalIndicator, type Category } from '../src/chemistry';
 import { GestureReader, videoToScreen, wrapAngle, type Point } from '../src/gestures';
 import { CHALLENGE, DROPS, hintText, Level1, MAX_HINTS, SUBSTANCES, TARGET_ML } from '../src/level1';
+import { buildReport, formatDuration } from '../src/report';
 import { MATERIALS, QUESTION, ROUNDS, Sorting } from '../src/materials';
 
 describe('química', () => {
@@ -164,5 +165,22 @@ describe('materiales de laboratorio', () => {
     expect(s.phase).toBe('pregunta');
     s.answer(QUESTION.options.find((o) => o.correct)!);
     expect(s.phase).toBe('completo');
+  });
+  it('crea el reporte en PDF, también con todo equivocado y un nombre con emojis', async () => {
+    const s = new Sorting();
+    for (let r = 0; r < 2; r++) {
+      const ids = ROUNDS[r].map((m) => m.id);
+      for (const id of ids) for (const slot of ids) if (id !== slot && !s.placed.has(slot)) s.place(id, slot);
+      sortRound(s);
+      s.next();
+    }
+    expect(s.totalMisses).toBe(60);
+    for (const o of QUESTION.options) s.answer(o);
+    expect(s.wrongOptions.length).toBe(2);
+    const bytes = await buildReport(s, 'Zoë Ñahui 🧪 化');
+    expect(new TextDecoder().decode(bytes.slice(0, 5))).toBe('%PDF-');
+  });
+  it('escribe la duración', () => {
+    expect([45_000, 192_000].map(formatDuration)).toEqual(['45 s', '3 min 12 s']);
   });
 });

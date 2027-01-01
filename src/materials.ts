@@ -61,7 +61,7 @@ export const QUESTION = {
   options: [
     { text: 'Vaso', correct: false, feedback: 'Las marcas del vaso son aproximadas: pueden fallar por varios mililitros.' },
     { text: 'Probeta', correct: false, feedback: 'La probeta mide mejor que el vaso, pero hay un material hecho para un solo volumen exacto.' },
-    { text: 'Fiola', correct: true, feedback: 'Su cuello angosto hace que una gota de más se note en la marca.' },
+    { text: 'Fiola', correct: true, feedback: 'El cuello angosto de la fiola hace que una gota de más se note en la marca.' },
   ],
 };
 export type Option = (typeof QUESTION.options)[number];
@@ -81,11 +81,14 @@ export class Sorting {
   phase: Phase = 'ordenar';
   round = 0;
   readonly placed = new Set<string>();
-  /** Errores por material. */
-  readonly misses = new Map<string, number>();
+  /** Por cada material, los nombres equivocados donde se dejó. */
+  readonly misses = new Map<string, Material[]>();
   /** Último intento: qué material se dejó en qué nombre. */
   last: { item: Material; slot: Material } | null = null;
-  wrongOption: Option | null = null;
+  /** Respuestas incorrectas a la pregunta final. */
+  readonly wrongOptions: Option[] = [];
+  private readonly startedAt = Date.now();
+  private finishedAt: number | null = null;
   /** Orden en cada estante. */
   mess: Material[] = [];
   slots: Material[] = [];
@@ -101,7 +104,7 @@ export class Sorting {
     if (this.phase !== 'ordenar' || this.placed.has(id) || this.placed.has(slotId)) return false;
     this.last = { item: byId(id), slot: byId(slotId) };
     if (id !== slotId) {
-      this.misses.set(id, (this.misses.get(id) ?? 0) + 1);
+      this.misses.set(id, [...(this.misses.get(id) ?? []), this.last.slot]);
       return false;
     }
     this.placed.add(id);
@@ -112,7 +115,7 @@ export class Sorting {
   /** Tras dos errores con el mismo material se ilumina su nombre. */
   get reveal(): string | null {
     const id = this.last?.item.id;
-    return id && !this.placed.has(id) && (this.misses.get(id) ?? 0) >= 2 ? id : null;
+    return id && !this.placed.has(id) && (this.misses.get(id)?.length ?? 0) >= 2 ? id : null;
   }
 
   get left(): number { return ROUNDS[this.round].filter((m) => !this.placed.has(m.id)).length; }
@@ -129,9 +132,16 @@ export class Sorting {
 
   answer(option: Option): void {
     if (this.phase !== 'pregunta') return;
-    if (option.correct) this.phase = 'completo';
-    else this.wrongOption = option;
+    if (option.correct) {
+      this.phase = 'completo';
+      this.finishedAt = Date.now();
+    } else if (!this.wrongOptions.includes(option)) this.wrongOptions.push(option);
   }
+
+  get totalMisses(): number { return [...this.misses.values()].reduce((n, list) => n + list.length, 0); }
+
+  /** Milisegundos desde que empezó hasta que terminó. */
+  get duration(): number { return (this.finishedAt ?? Date.now()) - this.startedAt; }
 
   get missed(): Material[] { return MATERIALS.filter((m) => this.misses.has(m.id)); }
 }
