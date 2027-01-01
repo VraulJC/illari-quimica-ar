@@ -167,7 +167,7 @@ export function paint(width: number, height: number, draw: (ctx: CanvasRendering
   return map;
 }
 
-export const FONT = '"Outfit Variable", sans-serif';
+export const FONT = '"Montserrat Variable", sans-serif';
 
 /** Mesa de resina gris, como las de laboratorio. */
 export function buildBench(width: number, depth: number): THREE.Mesh {
@@ -496,7 +496,7 @@ export function buildIndicatorBottle(): THREE.Group {
     ctx.fillStyle = '#17181c';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = `700 102px ${FONT}`;
+    ctx.font = `700 90px ${FONT}`;
     ctx.scale(1, 1.25);
     ctx.fillText('Indicador', 256, 70);
     ctx.fillText('universal', 256, 168);

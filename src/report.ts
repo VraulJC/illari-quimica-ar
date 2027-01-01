@@ -13,8 +13,8 @@ function opening(sheet: Sheet, practice: Sorting | Mixture, student: string, dat
   ]);
 }
 
-async function sortingReport(sorting: Sorting, student: string, date: Date): Promise<Uint8Array> {
-  const sheet = await Sheet.create('Materiales de laboratorio');
+async function sortingReport(sorting: Sorting, student: string, date: Date, logo?: Uint8Array): Promise<Uint8Array> {
+  const sheet = await Sheet.create('Materiales de laboratorio', logo);
   const advanced = sorting.mode === 'avanzado';
   const tries = sorting.wrongOptions.length + 1;
   opening(sheet, sorting, student, date, `colocó ${sorting.placed.size} de ${MATERIALS.length} materiales`);
@@ -56,8 +56,8 @@ async function sortingReport(sorting: Sorting, student: string, date: Date): Pro
   return sheet.save();
 }
 
-async function mixtureReport(mix: Mixture, student: string, date: Date): Promise<Uint8Array> {
-  const sheet = await Sheet.create('Separación de una mezcla');
+async function mixtureReport(mix: Mixture, student: string, date: Date, logo?: Uint8Array): Promise<Uint8Array> {
+  const sheet = await Sheet.create('Separación de una mezcla', logo);
   const advanced = mix.mode === 'avanzado';
   const { result, sample, faults, wrong } = mix;
   opening(sheet, mix, student, date,
@@ -119,8 +119,18 @@ async function mixtureReport(mix: Mixture, student: string, date: Date): Promise
   return sheet.save();
 }
 
-export const buildReport = (practice: Sorting | Mixture, student: string, date = new Date()) =>
-  (practice instanceof Sorting ? sortingReport(practice, student, date) : mixtureReport(practice, student, date));
+export const buildReport = (practice: Sorting | Mixture, student: string, date = new Date(), logo?: Uint8Array) =>
+  (practice instanceof Sorting ? sortingReport(practice, student, date, logo) : mixtureReport(practice, student, date, logo));
+
+/** Sin el logo el reporte sale igual, con el nombre en texto. */
+async function loadLogo(): Promise<Uint8Array | undefined> {
+  try {
+    const response = await fetch(new URL('logo.png', document.baseURI));
+    return response.ok ? new Uint8Array(await response.arrayBuffer()) : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 /** Nombre de archivo con quién y cuándo, para que no se confundan al recibir varios. */
 export function reportName(activity: string, student: string, mode: Mode, date: Date): string {
@@ -130,7 +140,7 @@ export function reportName(activity: string, student: string, mode: Mode, date: 
 }
 
 export async function reportFile(practice: Sorting | Mixture, student: string, date = new Date()): Promise<File> {
-  const bytes = await buildReport(practice, student, date);
+  const bytes = await buildReport(practice, student, date, await loadLogo());
   const name = reportName(practice instanceof Sorting ? 'materiales' : 'mezcla', student, practice.mode, date);
   return new File([bytes as Uint8Array<ArrayBuffer>], name, { type: 'application/pdf' });
 }

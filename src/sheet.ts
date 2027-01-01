@@ -3,12 +3,14 @@ import { PDFDocument, rgb, StandardFonts, type PDFFont, type PDFPage } from 'pdf
 const A4 = { width: 595, height: 842 };
 const MARGIN = 44;
 const WIDTH = A4.width - MARGIN * 2;
-export const INK = rgb(0.114, 0.102, 0.2);
-export const GREY = rgb(0.36, 0.35, 0.43);
-const LINE = rgb(0.84, 0.83, 0.88);
-const SUN = rgb(1, 0.753, 0.302);
-export const GOOD = rgb(0.07, 0.42, 0.2);
-export const BAD = rgb(0.7, 0.13, 0.11);
+const hex = (n: number) => rgb((n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255);
+const INK = hex(0x222222);
+const BLUE = hex(0x1b2f6e);
+const SKY = hex(0xb8e3e9);
+export const GREY = hex(0x546e7a);
+const LINE = hex(0xc9dade);
+export const GOOD = hex(0x1e7b34);
+export const BAD = hex(0xb3261e);
 
 type Color = ReturnType<typeof rgb>;
 interface Style { bold?: boolean; size?: number; color?: Color }
@@ -36,15 +38,20 @@ export class Sheet {
     this.known = new Set(regular.getCharacterSet());
   }
 
-  static async create(title: string): Promise<Sheet> {
+  static async create(title: string, logo?: Uint8Array): Promise<Sheet> {
     const pdf = await PDFDocument.create();
     const sheet = new Sheet(pdf, await pdf.embedFont(StandardFonts.Helvetica), await pdf.embedFont(StandardFonts.HelveticaBold));
     pdf.setTitle(`Reporte: ${title}`);
     pdf.setLanguage('es');
     pdf.setCreator('Illari');
-    sheet.page.drawRectangle({ x: 0, y: A4.height - 80, width: A4.width, height: 80, color: INK });
-    sheet.write('Illari', MARGIN, A4.height - 16, WIDTH, { bold: true, size: 26, color: SUN });
-    sheet.write(`Reporte: ${title}`, MARGIN, A4.height - 50, WIDTH, { size: 14, color: rgb(1, 1, 1) });
+    sheet.page.drawRectangle({ x: 0, y: A4.height - 80, width: A4.width, height: 80, color: SKY });
+    if (logo) {
+      const image = await pdf.embedPng(logo);
+      const { width, height } = image.scaleToFit(130, 54);
+      sheet.page.drawImage(image, { x: MARGIN, y: A4.height - 40 - height / 2, width, height });
+    } else sheet.write('Illari OpenLab', MARGIN, A4.height - 30, 180, { bold: true, size: 18 });
+    sheet.write('Reporte', MARGIN + 190, A4.height - 22, WIDTH - 190, { size: 11, color: BLUE });
+    sheet.write(title, MARGIN + 190, A4.height - 37, WIDTH - 190, { bold: true, size: 17, color: BLUE });
     sheet.y = A4.height - 98;
     return sheet;
   }
@@ -94,7 +101,7 @@ export class Sheet {
     this.y -= 14;
     const width = WIDTH / items.length;
     items.forEach(([big, small], i) => {
-      this.write(big, MARGIN + i * width, this.y, width, { bold: true, size: 22 });
+      this.write(big, MARGIN + i * width, this.y, width, { bold: true, size: 22, color: BLUE });
       this.write(small, MARGIN + i * width, this.y - 30, width - 10, { color: GREY });
     });
     this.y -= 48;
@@ -104,7 +111,7 @@ export class Sheet {
   heading(text: string, keep = 50): void {
     this.space(40 + keep);
     this.y -= 20;
-    this.y -= this.write(text, MARGIN, this.y, WIDTH, { bold: true, size: 14 }) + 6;
+    this.y -= this.write(text, MARGIN, this.y, WIDTH, { bold: true, size: 14, color: BLUE }) + 6;
   }
 
   table(widths: number[], head: string[], rows: Cell[][]): void {

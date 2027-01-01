@@ -234,7 +234,7 @@ const BUILDERS: Record<string, () => Equipment> = {
       ctx.fillStyle = '#08090c';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.font = `700 112px ${FONT}`;
+      ctx.font = `700 96px ${FONT}`;
       ctx.fillText('Agua', 256, 110);
       ctx.fillText('destilada', 256, 220);
     });

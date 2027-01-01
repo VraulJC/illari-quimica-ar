@@ -1,4 +1,4 @@
-import '@fontsource-variable/outfit';
+import '@fontsource-variable/montserrat';
 import './style.css';
 import { registerSW } from 'virtual:pwa-register';
 import {
@@ -102,7 +102,7 @@ function setupDemo(): void {
   };
   range.oninput = update;
   update();
-  void Promise.all([import('./demo'), document.fonts.load('600 50px "Outfit Variable"')]).then(([{ Demo }]) => {
+  void Promise.all([import('./demo'), document.fonts.load('600 50px "Montserrat Variable"')]).then(([{ Demo }]) => {
     demo = new Demo($<HTMLCanvasElement>('demo-scene'));
     demo.show(Number(range.value));
   }).catch((error: unknown) => {
@@ -153,7 +153,7 @@ async function keepAwake(): Promise<void> {
 }
 
 async function loadStage(id: ActivityId): Promise<Stage> {
-  const [{ createRenderer }] = await Promise.all([import('./stage'), document.fonts.load('650 84px "Outfit Variable"')]);
+  const [{ createRenderer }] = await Promise.all([import('./stage'), document.fonts.load('650 84px "Montserrat Variable"')]);
   renderer ??= createRenderer(canvas);
   if (id === 'acidos') {
     const { Lab } = await import('./lab');

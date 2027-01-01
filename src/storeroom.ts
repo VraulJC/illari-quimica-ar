@@ -19,7 +19,7 @@ const HELD_SCALE = 1.3;
 const TOUCH_LIFT = 0.45;
 
 const PLAIN = new THREE.Color(0xffffff);
-const LIT = new THREE.Color(0xffc04d);
+const LIT = new THREE.Color(0xe3a43c);
 const RIGHT = new THREE.Color(0x86dc9a);
 const WRONG = new THREE.Color(0xff9a8c);
 
@@ -55,7 +55,7 @@ export class Storeroom extends Stage {
       // Fondo oscuro: sin él, el vidrio no se distingue si la cámara mira una pared clara.
       const back = new THREE.Mesh(
         new THREE.PlaneGeometry(COLUMN * 3, height),
-        new THREE.MeshBasicMaterial({ color: 0x1d1a33, transparent: true, opacity: 0.72, depthWrite: false, toneMapped: false }));
+        new THREE.MeshBasicMaterial({ color: 0x14225a, transparent: true, opacity: 0.78, depthWrite: false, toneMapped: false }));
       back.position.set(0, height / 2 - (parent === this.mess ? 0.09 : 0), -DEPTH / 2);
       back.renderOrder = -1;
       parent.add(back);

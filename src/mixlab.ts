@@ -25,7 +25,7 @@ const CAPSULE = { x: 0.95, y: 0.92, size: 0.9 };
 const BURNER_SIZE = 0.68;
 
 const PLAIN = new THREE.Color(0xffffff);
-const LIT = new THREE.Color(0xffc04d);
+const LIT = new THREE.Color(0xe3a43c);
 const MIXED = new THREE.Color(0xe9e2d4);
 const SAND = new THREE.Color(0xc8a063);
 const WATERY = new THREE.Color(0xc4dbe6);
@@ -169,7 +169,7 @@ export class MixLab extends Stage {
     for (const [parent, height] of [[this.rack, RACK_HEIGHT], [this.bench, BENCH_HEIGHT]] as const) {
       const back = new THREE.Mesh(
         new THREE.PlaneGeometry(COLUMN * 3, height),
-        new THREE.MeshBasicMaterial({ color: 0x1d1a33, transparent: true, opacity: 0.72, depthWrite: false, toneMapped: false }));
+        new THREE.MeshBasicMaterial({ color: 0x14225a, transparent: true, opacity: 0.78, depthWrite: false, toneMapped: false }));
       back.position.set(0, height / 2, -DEPTH / 2 - 0.05);
       back.renderOrder = -1;
       parent.add(back);

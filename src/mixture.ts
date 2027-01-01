@@ -24,8 +24,8 @@ const UNWASHED_G = 0.06;
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const number = (n: number, digits: number) => n.toFixed(digits).replace('.', ',').replace('-', '−');
-export const grams = (n: number) => `${number(n, 2)} g`;
-export const percent = (n: number) => `${number((n / SAMPLE_G) * 100, 1)} %`;
+export const grams = (n: number) => `${number(n, 2)}\u00a0g`;
+export const percent = (n: number) => `${number((n / SAMPLE_G) * 100, 1)}\u00a0%`;
 
 export interface Composition { sal: number; caliza: number; arena: number }
 
