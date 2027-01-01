@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#1d1a33" />
+    <link rel="icon" href="icons/icon-192.png" />
+    <title>Illari: laboratorio de química</title>
+  </head>
+  <body>
+    <main id="home">
+      <header>
+        <h1>Illari</h1>
+        <p>Un laboratorio de química sobre tu mesa. Toma los frascos con la mano, viértelos y mira qué pasa.</p>
+      </header>
+      <ol id="levels"></ol>
+    </main>
+
+    <div id="lab" hidden>
+      <video id="camera" playsinline muted></video>
+      <canvas id="scene"></canvas>
+      <div id="cursor" hidden></div>
+      <div id="bar">
+        <button id="exit" type="button">Salir</button>
+        <p id="hand-status" role="status"></p>
+        <button id="flip" type="button" hidden>Girar cámara</button>
+      </div>
+      <section id="panel">
+        <div id="scale" aria-hidden="true"></div>
+        <div id="message" aria-live="polite"></div>
+        <div id="actions"></div>
+      </section>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
