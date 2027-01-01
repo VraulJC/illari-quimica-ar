@@ -4,7 +4,7 @@ App web para Android que enseña química básica. El laboratorio 3D aparece sob
 
 ## Niveles
 
-1. **Materiales de laboratorio**: listo. Se ordenan 12 materiales llevándolos a su nombre. Se pide un nombre o pseudónimo al empezar y al final se envía o descarga un reporte en PDF con los aciertos y errores. Se puede finalizar antes de completarla.
+1. **Materiales de laboratorio**: listo. Se ordenan 12 materiales llevándolos a su nombre. En básico se corrige en el momento; en avanzado los errores quedan puestos hasta entregar. Se pide un nombre o pseudónimo al empezar y al final se envía o descarga un reporte en PDF con los aciertos y errores. Se puede finalizar antes de completarla.
 2. **Ácidos y bases** (secundaria, básico): listo.
 3. **Concentraciones** (secundaria, avanzado): pendiente.
 4. **Estequiometría** (preuniversitario): pendiente.

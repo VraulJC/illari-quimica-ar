@@ -75,42 +75,85 @@ export function shuffle<T>(list: readonly T[], random: () => number = Math.rando
   return out;
 }
 
+/** Básico corrige en el momento. Avanzado deja los errores puestos y los muestra al entregar. */
+export type Mode = 'basico' | 'avanzado';
+export const MODE_NAMES: Record<Mode, string> = { basico: 'Básico', avanzado: 'Avanzado' };
+
 export type Phase = 'ordenar' | 'ordenado' | 'pregunta' | 'completo';
 
 export class Sorting {
   phase: Phase = 'ordenar';
   round = 0;
-  readonly placed = new Set<string>();
-  /** Por cada material, los nombres equivocados donde se dejó. */
+  /** Nombre en el que está cada material. En básico siempre es el suyo. */
+  readonly placed = new Map<string, string>();
+  /** Solo en básico: por cada material, los nombres equivocados donde se intentó dejar. */
   readonly misses = new Map<string, Material[]>();
-  /** Último intento: qué material se dejó en qué nombre. */
+  /** Solo en básico: qué material se dejó en qué nombre la última vez. */
   last: { item: Material; slot: Material } | null = null;
+  /** Solo en avanzado: tras entregar, muestra cada material en su nombre. */
+  corrected = false;
   /** Respuestas incorrectas a la pregunta final. */
   readonly wrongOptions: Option[] = [];
+  /** Respondió la pregunta final, que solo aparece después de los dos estantes. */
+  complete = false;
   private readonly startedAt = Date.now();
-  private answered = false;
   private finishedAt: number | null = null;
   /** Orden en cada estante. */
   mess: Material[] = [];
   slots: Material[] = [];
 
-  constructor(private readonly random: () => number = Math.random) { this.fill(); }
+  constructor(readonly mode: Mode = 'basico', private readonly random: () => number = Math.random) { this.fill(); }
 
   private fill(): void {
     this.mess = shuffle(ROUNDS[this.round], this.random);
     this.slots = shuffle(ROUNDS[this.round], this.random);
   }
 
+  /** Material que ocupa un nombre. */
+  occupant(slotId: string): string | null {
+    for (const [id, slot] of this.placed) if (slot === slotId) return id;
+    return null;
+  }
+
+  /** Deja un material en un nombre. Devuelve si quedó ahí. */
   place(id: string, slotId: string): boolean {
-    if (this.phase !== 'ordenar' || this.placed.has(id) || this.placed.has(slotId)) return false;
+    if (this.phase !== 'ordenar') return false;
+    const occupant = this.occupant(slotId);
+    if (this.mode === 'avanzado') {
+      if (occupant === id) return true;
+      // Si el nombre estaba ocupado, los materiales se intercambian.
+      const from = this.placed.get(id);
+      if (occupant && from) this.placed.set(occupant, from);
+      else if (occupant) this.placed.delete(occupant);
+      this.placed.set(id, slotId);
+      return true;
+    }
+    if (this.placed.has(id) || occupant) return false;
     this.last = { item: byId(id), slot: byId(slotId) };
     if (id !== slotId) {
       this.misses.set(id, [...(this.misses.get(id) ?? []), this.last.slot]);
       return false;
     }
-    this.placed.add(id);
-    if (ROUNDS[this.round].every((m) => this.placed.has(m.id))) this.phase = 'ordenado';
+    this.placed.set(id, slotId);
+    if (this.full) this.phase = 'ordenado';
     return true;
+  }
+
+  canMove(id: string): boolean {
+    return this.phase === 'ordenar' && (this.mode === 'avanzado' || !this.placed.has(id));
+  }
+
+  /** Devuelve al desorden un material ya puesto. */
+  remove(id: string): void {
+    if (this.mode === 'avanzado' && this.phase === 'ordenar') this.placed.delete(id);
+  }
+
+  /** Todos los materiales de este estante tienen un nombre. */
+  get full(): boolean { return ROUNDS[this.round].every((m) => this.placed.has(m.id)); }
+
+  /** En avanzado, cierra el estante para revisarlo. */
+  deliver(): void {
+    if (this.phase === 'ordenar' && this.full) this.phase = 'ordenado';
   }
 
   /** Tras dos errores con el mismo material se ilumina su nombre. */
@@ -119,24 +162,24 @@ export class Sorting {
     return id && !this.placed.has(id) && (this.misses.get(id)?.length ?? 0) >= 2 ? id : null;
   }
 
-  get left(): number { return ROUNDS[this.round].filter((m) => !this.placed.has(m.id)).length; }
-
   next(): void {
     if (this.phase !== 'ordenado') return;
     this.last = null;
     if (this.round + 1 < ROUNDS.length) {
       this.round++;
+      this.corrected = false;
       this.phase = 'ordenar';
       this.fill();
     } else this.phase = 'pregunta';
   }
 
+  /** En básico se responde hasta acertar; en avanzado hay un solo intento. */
   answer(option: Option): void {
     if (this.phase !== 'pregunta') return;
-    if (option.correct) {
-      this.answered = true;
-      this.finish();
-    } else if (!this.wrongOptions.includes(option)) this.wrongOptions.push(option);
+    if (!option.correct && !this.wrongOptions.includes(option)) this.wrongOptions.push(option);
+    if (!option.correct && this.mode === 'basico') return;
+    this.complete = true;
+    this.finish();
   }
 
   /** Corta la práctica donde esté. */
@@ -146,16 +189,20 @@ export class Sorting {
     this.finishedAt = Date.now();
   }
 
-  /** Respondió bien la pregunta final, que solo aparece con todo ubicado. */
-  get solved(): boolean { return this.answered; }
+  /** Nombres equivocados en los que se dejó un material. */
+  confusions(id: string): Material[] {
+    if (this.mode === 'basico') return this.misses.get(id) ?? [];
+    const slot = this.placed.get(id);
+    return slot && slot !== id ? [byId(slot)] : [];
+  }
 
-  /** Ubicados sin ningún error. */
-  get firstTry(): number { return [...this.placed].filter((id) => !this.misses.has(id)).length; }
+  /** Ubicados en su nombre sin ningún error. */
+  get hits(): number { return [...this.placed.keys()].filter((id) => !this.confusions(id).length).length; }
 
-  get totalMisses(): number { return [...this.misses.values()].reduce((n, list) => n + list.length, 0); }
+  get totalMisses(): number { return MATERIALS.reduce((n, m) => n + this.confusions(m.id).length, 0); }
+
+  get missed(): Material[] { return MATERIALS.filter((m) => this.confusions(m.id).length); }
 
   /** Milisegundos desde que empezó hasta que terminó. */
   get duration(): number { return (this.finishedAt ?? Date.now()) - this.startedAt; }
-
-  get missed(): Material[] { return MATERIALS.filter((m) => this.misses.has(m.id)); }
 }

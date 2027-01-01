@@ -165,7 +165,7 @@ describe('materiales de laboratorio', () => {
     expect(s.phase).toBe('pregunta');
     s.answer(QUESTION.options.find((o) => o.correct)!);
     expect(s.phase).toBe('completo');
-    expect([s.solved, s.firstTry]).toEqual([true, 12]);
+    expect([s.complete, s.hits]).toEqual([true, 12]);
   });
   it('crea el reporte en PDF, también con todo equivocado y un nombre con emojis', async () => {
     const s = new Sorting();
@@ -186,12 +186,36 @@ describe('materiales de laboratorio', () => {
     s.place('vaso', 'vaso');
     s.place('fiola', 'probeta');
     s.finish();
-    expect([s.phase, s.solved, s.firstTry, s.placed.size]).toEqual(['completo', false, 1, 1]);
+    expect([s.phase, s.complete, s.hits, s.placed.size]).toEqual(['completo', false, 1, 1]);
     expect(s.place('fiola', 'fiola')).toBe(false);
     expect((await buildReport(s, 'Ana')).length).toBeGreaterThan(1000);
   });
+  it('en avanzado deja los errores puestos y permite cambiarlos hasta entregar', () => {
+    const s = new Sorting('avanzado');
+    expect(s.place('fiola', 'vaso')).toBe(true);
+    expect(s.occupant('vaso')).toBe('fiola');
+    s.place('vaso', 'fiola');
+    s.place('vaso', 'vaso'); // intercambia
+    expect([s.placed.get('vaso'), s.placed.get('fiola'), s.hits]).toEqual(['vaso', 'fiola', 2]);
+    s.place('bureta', 'vaso'); // desaloja al vaso
+    expect(s.placed.has('vaso')).toBe(false);
+    s.deliver();
+    expect(s.phase).toBe('ordenar');
+    for (const [a, b] of [['vaso', 'bureta'], ['probeta', 'probeta'], ['pipeta', 'pipeta'], ['erlenmeyer', 'erlenmeyer']]) s.place(a, b);
+    expect(s.canMove('vaso')).toBe(true);
+    s.deliver();
+    expect([s.phase, s.canMove('vaso'), s.hits, s.totalMisses]).toEqual(['ordenado', false, 4, 2]);
+    expect(s.missed.map((m) => m.id)).toEqual(['vaso', 'bureta']);
+  });
+  it('en avanzado la pregunta final tiene un solo intento', async () => {
+    const s = new Sorting('avanzado');
+    for (let r = 0; r < 2; r++) { sortRound(s); s.deliver(); s.next(); }
+    s.answer(QUESTION.options[0]);
+    expect([s.phase, s.complete, s.wrongOptions.length]).toEqual(['completo', true, 1]);
+    expect((await buildReport(s, 'Ana')).length).toBeGreaterThan(1000);
+  });
   it('nombra el archivo con el estudiante y la fecha', () => {
-    expect(reportName('Ana Núñez 7', new Date(2027, 2, 5))).toBe('materiales-ana-nunez-7-2027-03-05.pdf');
+    expect(reportName('Ana Núñez 7', 'avanzado', new Date(2027, 2, 5))).toBe('materiales-avanzado-ana-nunez-7-2027-03-05.pdf');
   });
   it('escribe la duración', () => {
     expect([45_000, 192_000].map(formatDuration)).toEqual(['45 s', '3 min 12 s']);

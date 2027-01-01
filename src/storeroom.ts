@@ -20,6 +20,8 @@ const TOUCH_LIFT = 0.45;
 
 const PLAIN = new THREE.Color(0xffffff);
 const LIT = new THREE.Color(0xffc04d);
+const RIGHT = new THREE.Color(0x86dc9a);
+const WRONG = new THREE.Color(0xff9a8c);
 
 interface Item {
   id: string;
@@ -149,7 +151,7 @@ export class Storeroom extends Stage {
     let reach = unit * 0.62;
     let nearest: Item | null = null;
     for (const { id } of sorting.mess) {
-      if (sorting.placed.has(id)) continue;
+      if (!sorting.canMove(id)) continue;
       const p = this.screenPosition(id)!;
       const d = Math.hypot(p.x - x, p.y - y);
       if (d < reach) { reach = d; nearest = this.items.get(id)!; }
@@ -165,18 +167,21 @@ export class Storeroom extends Stage {
     if (this.held) Object.assign(this.held, { x, y });
   }
 
-  /** Nombre libre sobre el que está lo que se lleva en la mano. */
+  /** Nombre disponible sobre el que está lo que se lleva en la mano. */
   private target(): Slot | null {
     if (!this.held) return null;
     const p = this.toWorld(this.held.x, this.held.y, 0.2).sub(this.rack.position);
-    const placed = this.sorting().placed;
-    return this.slots.find((s) => !placed.has(s.id) && Math.abs(p.x - s.x) < COLUMN / 2
+    const sorting = this.sorting();
+    return this.slots.find((s) => (sorting.mode === 'avanzado' || !sorting.occupant(s.id)) && Math.abs(p.x - s.x) < COLUMN / 2
       && p.y > s.row - PLATE.height && p.y < s.row + SIZE - 0.05) ?? null;
   }
 
   drop(): void {
+    if (!this.held) return;
+    const { id } = this.held.item;
     const slot = this.target();
-    if (slot) this.sorting().place(this.held!.item.id, slot.id);
+    if (slot) this.sorting().place(id, slot.id);
+    else this.sorting().remove(id);
     this.release();
   }
 
@@ -191,7 +196,8 @@ export class Storeroom extends Stage {
       const item = this.items.get(id)!;
       const { object } = item;
       const held = this.held?.item === item ? this.held : null;
-      const slot = sorting.placed.has(id) ? this.slots.find((s) => s.id === id)! : null;
+      const place = sorting.corrected ? id : sorting.placed.get(id);
+      const slot = place ? this.slots.find((s) => s.id === place)! : null;
       const goal = held ? this.toWorld(held.x, held.y) : slot ? this.seat(slot, item) : this.home(item);
       if (held?.touch) goal.y += TOUCH_LIFT;
       object.position.lerp(goal, ease);
@@ -203,7 +209,10 @@ export class Storeroom extends Stage {
     const pulse = 0.5 + 0.5 * Math.sin(this.time * 5);
     for (const slot of this.slots) {
       const lit = slot === over ? 1 : slot.id === sorting.reveal ? 0.35 + 0.65 * pulse : 0;
-      slot.plate.material.color.lerpColors(PLAIN, LIT, lit);
+      const { color } = slot.plate.material;
+      if (sorting.mode === 'avanzado' && sorting.phase === 'ordenado') {
+        color.copy(sorting.corrected || sorting.placed.get(slot.id) === slot.id ? RIGHT : WRONG);
+      } else color.lerpColors(PLAIN, LIT, lit);
     }
     this.render(dt);
   }

@@ -9,7 +9,7 @@ import type { HandTracker } from './hands';
 import type { WebGLRenderer } from 'three';
 import type { Stage } from './stage';
 import { CHALLENGE, hintText, Level1, MAX_HINTS, SUBSTANCES } from './level1';
-import { MATERIALS, QUESTION, ROUNDS, Sorting } from './materials';
+import { MATERIALS, type Mode, QUESTION, ROUNDS, Sorting } from './materials';
 
 registerSW({ immediate: true });
 
@@ -31,6 +31,7 @@ const button = (text: string, onClick: (e: MouseEvent) => void, className = '') 
 
 type ActivityId = 'materiales' | 'acidos';
 const DONE_KEYS: Record<ActivityId, string> = { materiales: 'illari.materiales', acidos: 'illari.nivel1' };
+const ADVANCED_KEY = 'illari.materiales.avanzado';
 const LEVELS: { title: string; about: string; id?: ActivityId }[] = [
   { id: 'materiales', title: 'Materiales de laboratorio', about: 'Ordena un estante: lleva cada material a su nombre y descubre para qué sirve.' },
   { id: 'acidos', title: 'Ácidos y bases', about: 'Predice si seis sustancias son ácidas, neutras o básicas y compruébalo con un indicador.' },
@@ -44,7 +45,12 @@ function renderHome(): void {
     ...LEVELS.map(({ id, title, about }, i) => {
       const li = el('li');
       li.append(el('h2', `Nivel ${i + 1}: ${title}`), el('p', id ? about : `${about} En preparación.`));
-      if (id && localStorage.getItem(DONE_KEYS[id]) !== null) li.append(el('p', 'Completado. Puedes repetirlo cuando quieras.'));
+      const done = id && localStorage.getItem(DONE_KEYS[id]) !== null;
+      const advanced = id === 'materiales' && localStorage.getItem(ADVANCED_KEY) !== null;
+      if (done || advanced) {
+        const where = id !== 'materiales' ? '' : done && advanced ? ' en básico y avanzado' : advanced ? ' en avanzado' : ' en básico';
+        li.append(el('p', `Completado${where}. Puedes repetirlo cuando quieras.`));
+      }
       if (id) {
         const start = el('div', '', 'start');
         start.append(
@@ -60,6 +66,7 @@ function renderHome(): void {
 
 /** Nombre o pseudónimo que sale en el reporte. Se olvida al cerrar la app. */
 let student = '';
+let mode: Mode = 'basico';
 let pending: { id: ActivityId; withHands: boolean } | null = null;
 
 /** Las actividades con reporte piden antes el nombre. */
@@ -146,7 +153,7 @@ async function enter(id: ActivityId, withHands: boolean): Promise<void> {
   activity = id;
   lab = null;
   level = new Level1();
-  sorting = new Sorting();
+  sorting = new Sorting(mode);
   report = null;
   confirming = false;
   $('lab').dataset.activity = id;
@@ -245,7 +252,7 @@ function whyNot(id: string): string {
 /** Cambia cuando el panel debe decir otra cosa. */
 const progress = () => (activity === 'acidos'
   ? `${level.phase} ${level.current?.id}`
-  : `${sorting.phase} ${sorting.round} ${sorting.placed.size} ${sorting.totalMisses}`);
+  : `${sorting.phase} ${sorting.round} ${[...sorting.placed]} ${sorting.totalMisses}`);
 let shownProgress = '';
 
 let previous = 0;
@@ -309,7 +316,7 @@ const list = (names: string[]) => new Intl.ListFormat('es').format(names);
 /** Se pidió finalizar y falta confirmarlo. */
 let confirming = false;
 
-const finishButton = () => act('Finalizar práctica', () => { confirming = true; }, 'wide');
+const finishButton = () => act('Finalizar práctica', () => { confirming = true; }, 'half');
 
 function talkSorting(): Talk {
   if (confirming) {
@@ -327,6 +334,8 @@ function talkSorting(): Talk {
     };
   }
   const { phase, last, round } = sorting;
+  const advanced = sorting.mode === 'avanzado';
+  if (advanced && (phase === 'ordenar' || phase === 'ordenado')) return talkAdvanced();
   if (phase === 'ordenar') {
     if (!last) {
       return {
@@ -355,28 +364,53 @@ function talkSorting(): Talk {
   if (phase === 'pregunta') {
     return {
       title: QUESTION.question,
-      body: sorting.wrongOptions.at(-1)?.feedback ?? 'Pregunta final. Piensa en cuál mide con más exactitud.',
+      body: sorting.wrongOptions.at(-1)?.feedback ?? (advanced ? 'Pregunta final. Tienes un solo intento.' : 'Pregunta final. Piensa en cuál mide con más exactitud.'),
       actions: [...QUESTION.options.map((option) => act(option.text, () => {
         sorting.answer(option);
         if (sorting.phase !== 'completo') return;
-        localStorage.setItem(DONE_KEYS.materiales, '1');
+        localStorage.setItem(advanced ? ADVANCED_KEY : DONE_KEYS.materiales, '1');
         // Se prepara antes: el menú de compartir debe abrirse enseguida del toque.
         void makeReport().catch(console.error);
       }, 'primary')), finishButton()],
     };
   }
   return {
-    title: sorting.solved
-      ? `${student}, ubicaste ${sorting.firstTry} de ${MATERIALS.length} al primer intento`
+    title: sorting.complete
+      ? `${student}, ${advanced ? 'acertaste' : 'ubicaste'} ${sorting.hits} de ${MATERIALS.length}${advanced ? '' : ' al primer intento'}`
       : `${student}, ubicaste ${sorting.placed.size} de ${MATERIALS.length} materiales`,
-    body: `${sorting.solved ? QUESTION.options.find((o) => o.correct)!.feedback : 'Práctica sin completar.'} ${
+    body: `${sorting.complete ? `${advanced && sorting.wrongOptions.length ? 'La respuesta era: fiola. ' : ''}${QUESTION.options.find((o) => o.correct)!.feedback}` : 'Práctica sin completar.'} ${
       canSend() ? 'Envía tu reporte a tu profesor o profesora.' : 'Descarga tu reporte para enviarlo a tu profesor o profesora.'}`,
     actions: [
       ...(canSend() ? [button('Enviar reporte', (e) => void deliver(e, send), 'primary wide')] : []),
       button(canSend() ? 'Descargar' : 'Descargar PDF', (e) => void deliver(e, async (file) => (await import('./report')).download(file)),
         canSend() ? '' : 'primary wide'),
-      act('Repetir', () => { sorting = new Sorting(); report = null; }),
+      act('Repetir', () => { sorting = new Sorting(mode); report = null; }),
       button('Inicio', exit),
+    ],
+  };
+}
+
+function talkAdvanced(): Talk {
+  const { phase, round, slots, corrected, full } = sorting;
+  if (phase === 'ordenar') {
+    return {
+      title: full ? 'Revisa y entrega el estante' : round ? 'Segundo estante: separar mezclas' : 'Coloca cada material en su nombre',
+      body: full
+        ? 'Todavía puedes cambiar materiales de lugar. Al entregar verás los errores.'
+        : 'No hay pistas. Puedes cambiar de lugar lo que ya colocaste.',
+      actions: [...(full ? [act('Entregar estante', () => sorting.deliver(), 'primary wide')] : []), finishButton()],
+    };
+  }
+  const wrong = slots.filter((m) => sorting.confusions(m.id).length);
+  return {
+    title: `Acertaste ${slots.length - wrong.length} de ${slots.length} en este estante`,
+    body: !wrong.length ? 'Todos los materiales están en su nombre.'
+      : corrected ? 'Este es el orden correcto.'
+      : `Mal ubicados: ${list(wrong.map((m) => m.called.replace(/^(el|la) /, '')))}.`,
+    actions: [
+      act(round + 1 < ROUNDS.length ? 'Ir al siguiente estante' : 'Ir a la pregunta final', () => sorting.next(), 'primary wide'),
+      ...(wrong.length ? [act(corrected ? 'Ver cómo lo dejé' : 'Ver orden correcto', () => { sorting.corrected = !corrected; })] : []),
+      finishButton(),
     ],
   };
 }
@@ -551,6 +585,7 @@ $('who-form').onsubmit = (e) => {
     return;
   }
   student = name;
+  mode = new FormData(e.currentTarget as HTMLFormElement).get('mode') as Mode;
   $<HTMLDialogElement>('who').close();
   if (pending) void enter(pending.id, pending.withHands);
 };

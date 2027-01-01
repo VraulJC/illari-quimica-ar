@@ -1,5 +1,5 @@
 import { PDFDocument, rgb, StandardFonts, type PDFFont, type PDFPage } from 'pdf-lib';
-import { MATERIALS, QUESTION, type Sorting } from './materials';
+import { MATERIALS, MODE_NAMES, QUESTION, type Mode, type Sorting } from './materials';
 
 const A4 = { width: 595, height: 842 };
 const MARGIN = 44;
@@ -71,20 +71,21 @@ export async function buildReport(sorting: Sorting, student: string, date = new 
     .replace(/[\u202f\u00a0]/g, ' ');
   for (const [label, value] of [
     ['Estudiante', name || '______________________________'], ['Fecha', when], ['Duración', formatDuration(sorting.duration)],
-    ['Práctica', sorting.solved ? 'Completa' : `Incompleta: ubicó ${sorting.placed.size} de ${MATERIALS.length} materiales`],
+    ['Nivel', `${MODE_NAMES[sorting.mode]}. ${sorting.complete ? 'Práctica completa' : `Práctica incompleta: colocó ${sorting.placed.size} de ${MATERIALS.length} materiales`}`],
   ]) {
     write(label, MARGIN, y, { color: GREY });
     y -= write(value, MARGIN + 84, y, { font: bold, width: WIDTH - 84 }) + 4;
   }
 
   // Resumen
+  const advanced = sorting.mode === 'avanzado';
   const tries = sorting.wrongOptions.length + 1;
   y -= 14;
   const box = WIDTH / 3;
   [
-    [`${sorting.firstTry} de ${MATERIALS.length}`, 'aciertos al primer intento'],
+    [`${sorting.hits} de ${MATERIALS.length}`, advanced ? 'aciertos' : 'aciertos al primer intento'],
     [String(sorting.totalMisses), sorting.totalMisses === 1 ? 'error al ubicar' : 'errores al ubicar'],
-    [!sorting.solved ? 'Sin resolver' : tries === 1 ? 'Correcta' : `${tries} intentos`, 'pregunta final'],
+    [!sorting.complete ? 'Sin resolver' : tries === 1 ? 'Correcta' : advanced ? 'Incorrecta' : `${tries} intentos`, 'pregunta final'],
   ].forEach(([big, small], i) => {
     write(big, MARGIN + i * box, y, { font: bold, size: 22 });
     write(small, MARGIN + i * box, y - 30, { color: GREY });
@@ -94,10 +95,10 @@ export async function buildReport(sorting: Sorting, student: string, date = new 
   // Detalle
   const columns = [MARGIN, MARGIN + 160, MARGIN + 310];
   heading('Detalle por material', 60);
-  ['Material', 'Resultado', 'Se confundió con'].forEach((t, i) => write(t, columns[i], y, { size: 10, color: GREY }));
+  ['Material', 'Resultado', advanced ? 'Se dejó en' : 'Se confundió con'].forEach((t, i) => write(t, columns[i], y, { size: 10, color: GREY }));
   y -= 19;
   for (const { id, name: material } of MATERIALS) {
-    const wrong = sorting.misses.get(id) ?? [];
+    const wrong = sorting.confusions(id);
     const counts = new Map<string, number>();
     for (const m of wrong) counts.set(m.name, (counts.get(m.name) ?? 0) + 1);
     const confused = [...counts].map(([n, times]) => (times > 1 ? `${n} (${times} veces)` : n)).join(', ');
@@ -109,7 +110,7 @@ export async function buildReport(sorting: Sorting, student: string, date = new 
     write(material, columns[0], top, { font: bold });
     const placed = sorting.placed.has(id);
     const errors = plural(wrong.length, 'error', 'errores');
-    const result = placed ? (wrong.length ? errors : 'Acierto') : (wrong.length ? `${errors}, sin ubicar` : 'Sin ubicar');
+    const result = placed ? (wrong.length ? (advanced ? 'Error' : errors) : 'Acierto') : (wrong.length ? `${errors}, sin ubicar` : 'Sin ubicar');
     write(result, columns[1], top, { color: wrong.length ? BAD : placed ? GOOD : GREY, font: bold });
     write(confused, columns[2], top, { width: A4.width - MARGIN - columns[2] });
     y -= height;
@@ -120,10 +121,10 @@ export async function buildReport(sorting: Sorting, student: string, date = new 
   heading('Pregunta final', 70);
   y -= write(QUESTION.question, MARGIN, y) + 4;
   if (sorting.wrongOptions.length) {
-    y -= write(`Respuestas incorrectas: ${sorting.wrongOptions.map((o) => o.text).join(', ')}`, MARGIN, y, { font: bold, color: BAD }) + 4;
+    y -= write(`${sorting.wrongOptions.length > 1 ? 'Respuestas incorrectas' : 'Respuesta incorrecta'}: ${sorting.wrongOptions.map((o) => o.text).join(', ')}`, MARGIN, y, { font: bold, color: BAD }) + 4;
   }
   // Sin resolver no se revela la respuesta: el estudiante puede repetir la práctica.
-  y -= write(sorting.solved ? `Respuesta correcta: ${answer.text}. ${answer.feedback}` : 'Sin resolver.', MARGIN, y);
+  y -= write(sorting.complete ? `Respuesta correcta: ${answer.text}. ${answer.feedback}` : 'Sin resolver.', MARGIN, y);
 
   // Repaso
   if (sorting.missed.length) {
@@ -139,15 +140,15 @@ export async function buildReport(sorting: Sorting, student: string, date = new 
 }
 
 /** Nombre de archivo con quién y cuándo, para que no se confundan al recibir varios. */
-export function reportName(student: string, date: Date): string {
+export function reportName(student: string, mode: Mode, date: Date): string {
   const who = student.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   const day = [date.getFullYear(), date.getMonth() + 1, date.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
-  return ['materiales', who, day].filter(Boolean).join('-') + '.pdf';
+  return ['materiales', mode, who, day].filter(Boolean).join('-') + '.pdf';
 }
 
 export async function reportFile(sorting: Sorting, student: string, date = new Date()): Promise<File> {
   const bytes = await buildReport(sorting, student, date);
-  return new File([bytes as Uint8Array<ArrayBuffer>], reportName(student, date), { type: 'application/pdf' });
+  return new File([bytes as Uint8Array<ArrayBuffer>], reportName(student, sorting.mode, date), { type: 'application/pdf' });
 }
 
 export function download(file: File): void {

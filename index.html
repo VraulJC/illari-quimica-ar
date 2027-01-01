@@ -27,6 +27,11 @@
         <label for="student">Nombre o pseudónimo</label>
         <input id="student" type="text" maxlength="40" autocomplete="name" autocapitalize="words" enterkeyhint="go" aria-describedby="who-note" />
         <p id="who-note">Aparecerá en el reporte que podrás enviar a tu profesor o profesora al terminar.</p>
+        <fieldset>
+          <legend>Dificultad</legend>
+          <label><input type="radio" name="mode" value="basico" checked /><span><b>Básico</b> Si te equivocas, recibes una pista y pruebas otra vez.</span></label>
+          <label><input type="radio" name="mode" value="avanzado" /><span><b>Avanzado</b> Sin pistas. Los errores se quedan y los ves al entregar.</span></label>
+        </fieldset>
         <div>
           <button id="who-cancel" type="button">Cancelar</button>
           <button type="submit" class="primary">Empezar</button>
