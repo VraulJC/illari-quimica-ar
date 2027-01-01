@@ -14,6 +14,8 @@ export interface Viewport { width: number; height: number }
 const PINCH_ON = 0.42;
 const PINCH_OFF = 0.55;
 const SMOOTHING = 0.5;
+/** Margen para que el cursor siempre se vea. */
+const EDGE = 14;
 
 const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 
@@ -23,16 +25,22 @@ export const wrapAngle = (a: number): number => {
   return r > Math.PI ? r - 2 * Math.PI : r;
 };
 
-/** Convierte coordenadas normalizadas del video a píxeles, con el video en `object-fit: cover`. */
+/**
+ * Parte del video, a lo ancho y a lo alto, que recorre toda la pantalla. Ni tanta que haya que sacar la mano de la
+ * imagen para llegar al borde, ni tan poca como la que queda visible en horizontal, donde se recorta casi la mitad.
+ */
+const REACH = { least: 0.76, most: 0.84 };
+
+/** Convierte coordenadas normalizadas del video, en `object-fit: cover`, a píxeles. Nunca se sale de la pantalla. */
 export function videoToScreen(
   p: { x: number; y: number }, video: Viewport, screen: Viewport, mirrored: boolean,
 ): { x: number; y: number } {
   const scale = Math.max(screen.width / video.width, screen.height / video.height);
-  const x = (p.x - 0.5) * video.width * scale;
-  return {
-    x: screen.width / 2 + (mirrored ? -x : x),
-    y: screen.height / 2 + (p.y - 0.5) * video.height * scale,
+  const along = (at: number, size: number, shown: number) => {
+    const part = Math.min(REACH.most, Math.max(REACH.least, size / (shown * scale)));
+    return Math.min(size - EDGE, Math.max(EDGE, size * (0.5 + (at - 0.5) / part)));
   };
+  return { x: along(mirrored ? 1 - p.x : p.x, screen.width, video.width), y: along(p.y, screen.height, video.height) };
 }
 
 /** Interpreta los 21 puntos de MediaPipe como "pinza" y "giro". */

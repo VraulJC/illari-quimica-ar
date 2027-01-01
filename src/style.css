@@ -45,15 +45,16 @@ button:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
 }
 #demo-range::-moz-range-thumb { width: 24px; height: 24px; border-radius: 50%; background: #fff; border: 4px solid var(--blue); }
 #demo-range:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; border-radius: 8px; }
-#levels { list-style: none; margin-top: 24px; display: grid; gap: 12px; }
+#levels { list-style: none; margin-top: 12px; display: grid; gap: 12px; }
 #levels li { padding: 18px; background: var(--card); }
 #levels h2 { font-family: var(--title); color: var(--blue); font-size: 19px; font-weight: 700; line-height: 1.25; }
 #levels p { color: var(--muted); margin-top: 4px; }
-#levels .start { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
-#levels .start button { flex: 1 1 200px; }
+#levels button { width: 100%; margin-top: 16px; }
+#walk { width: 100%; margin-top: 24px; min-height: 56px; font-size: 19px; }
+#direct { margin-top: 32px; font-family: var(--title); color: var(--blue); font-size: 19px; font-weight: 700; }
 
 #who {
-  width: min(420px, calc(100vw - 32px)); padding: 22px; border: 0;
+  width: min(420px, calc(100vw - 32px)); padding: 22px 22px 0; border: 0;
   background: var(--sky); color: var(--text);
 }
 #who::backdrop { background: rgb(20 34 90 / .72); }
@@ -73,8 +74,29 @@ button:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
 #who fieldset input { flex: none; width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--blue); outline: 0; }
 #who fieldset span { color: var(--muted); font-size: 16px; line-height: 1.35; }
 #who fieldset b { display: block; color: var(--text); font-size: 18px; font-weight: 600; }
-#who form div { display: flex; gap: 10px; margin-top: 18px; }
+/* Siempre a la vista, aunque haya que desplazar las opciones. */
+#who .buttons { display: flex; gap: 10px; margin: 8px -22px 0; padding: 10px 22px 16px; position: sticky; bottom: 0; background: var(--sky); }
 #who form button { flex: 1; }
+
+#campus { position: fixed; inset: 0; display: flex; flex-direction: column; background: var(--hex-sky), linear-gradient(#14225a, #2e5c8c); }
+#plan { flex: 1; min-height: 0; min-width: 0; width: 100%; display: block; }
+#where { flex: 1; align-self: stretch; display: flex; flex-direction: column; justify-content: space-between; align-items: start; gap: 8px; }
+#leave { min-height: 40px; font-size: 16px; padding: 4px 16px; }
+#guide {
+  display: flex; align-items: center; justify-content: space-between; gap: 14px; background: var(--sky);
+  padding: 12px 14px max(12px, env(safe-area-inset-bottom));
+}
+#room h2 { font-family: var(--title); color: var(--blue); font-size: 16px; font-weight: 700; line-height: 1.25; }
+#room p { margin-top: 3px; font-size: 14px; line-height: 1.35; color: var(--muted); text-wrap: pretty; }
+#pad { flex: none; display: grid; grid-template-columns: repeat(3, 56px); gap: 5px; touch-action: none; user-select: none; -webkit-user-select: none; }
+#pad button { height: 56px; padding: 0; display: grid; place-items: center; touch-action: none; -webkit-touch-callout: none; }
+#pad button.on { background: var(--blue); color: #fff; }
+#pad button::before { content: ''; width: 20px; height: 17px; background: currentColor; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+#pad [data-go='arriba'] { grid-column: 2; }
+#pad [data-go='izquierda'] { grid-column: 1; }
+#pad [data-go='izquierda']::before { rotate: -90deg; }
+#pad [data-go='abajo']::before { rotate: 180deg; }
+#pad [data-go='derecha']::before { rotate: 90deg; }
 
 #lab { position: fixed; inset: 0; overflow: hidden; background: var(--hex-sky), linear-gradient(#14225a, #2e5c8c); }
 #camera, #scene { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -140,6 +162,24 @@ button:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
 #scale .arrow { position: absolute; top: -11px; margin-left: -8px; border: 8px solid transparent; border-top: 11px solid var(--text); border-bottom: 0; }
 
 @media (orientation: landscape) and (max-height: 600px) {
+  #campus { flex-direction: row; }
+  #guide { width: 210px; flex-direction: column; align-items: stretch; overflow-y: auto; }
+  #where { flex: 1 0 auto; }
+  #pad { align-self: center; }
+  #who { width: min(680px, calc(100vw - 32px)); padding: 14px 22px 0; }
+  /* Todo a la vista: título y nombre arriba, y las dos elecciones lado a lado. */
+  #who form { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; align-items: start; }
+  #who h2 { align-self: center; }
+  #who label[for] { margin: 0; font-size: 15px; }
+  #who #student { height: 40px; margin-top: 2px; }
+  #who-note { display: none; }
+  #who fieldset { margin: 0; gap: 5px; }
+  #who legend { margin-bottom: 2px; font-size: 15px; }
+  #who fieldset label { padding: 6px 10px; }
+  #who fieldset span { font-size: 14px; line-height: 1.25; }
+  #who fieldset b { font-size: 16px; }
+  #who .buttons { grid-column: 1 / -1; margin-top: 0; padding-block: 6px 12px; }
+  #who .buttons button { min-height: 42px; }
   #panel { inset: 0 0 0 auto; width: 210px; overflow-y: auto; }
   #bar { right: 210px; }
   #reaction { right: 222px; max-width: min(330px, 100% - 234px); }

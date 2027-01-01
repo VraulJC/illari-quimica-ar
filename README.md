@@ -1,6 +1,6 @@
 # Illari: laboratorio de química en realidad aumentada
 
-App web para Android que enseña química básica. El laboratorio 3D aparece sobre la imagen de la cámara y los frascos se toman y vierten con la mano. También se puede usar con el dedo, sin cámara.
+App web para Android que enseña química básica. El laboratorio 3D aparece sobre la imagen de la cámara y los frascos se toman y vierten con la mano. También se puede usar con el dedo, sin cámara. Las salas se recorren con un avatar, usando las flechas del teclado o cuatro botones.
 
 ## Niveles
 
@@ -45,6 +45,8 @@ En un teléfono, la cámara solo funciona si la página se abre con `https`.
 - `src/materials.ts`: materiales y reglas de Materiales de laboratorio
 - `src/gestures.ts`: convierte los puntos de la mano en pinza y giro
 - `src/hands.ts`: cámara y MediaPipe
+- `src/building.ts`: plano del edificio, paredes y puertas
+- `src/campus.ts`: dibujo del plano y recorrido del avatar
 - `src/mixture.ts`: procedimiento, masas y cálculos de la separación
 - `src/precipitation.ts`: reacciones, procedimiento y cálculos de la precipitación
 - `src/gas.ts`: gases, descomposición del KClO₃ y cálculos

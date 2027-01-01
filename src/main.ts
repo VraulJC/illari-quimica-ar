@@ -9,6 +9,8 @@ import type { HandTracker } from './hands';
 import type { WebGLRenderer } from 'three';
 import type { Stage } from './stage';
 import { CHALLENGE, hintText, Level1, MAX_HINTS, SUBSTANCES } from './level1';
+import type { Direction } from './building';
+import { Campus } from './campus';
 import { Basics, Gases, Precipitations } from './basics';
 import { GasRun } from './gas';
 import { talkGas, talkGases } from './gas-talk';
@@ -41,36 +43,33 @@ const button = (text: string, onClick: (e: MouseEvent) => void, className = '') 
 type ActivityId = 'materiales' | 'mezcla' | 'precipitados' | 'gases' | 'acidos';
 const DONE_KEYS: Record<ActivityId, string> = { materiales: 'illari.materiales', mezcla: 'illari.mezcla', precipitados: 'illari.precipitados', gases: 'illari.gases', acidos: 'illari.nivel1' };
 const advancedKey = (id: ActivityId) => `${DONE_KEYS[id]}.avanzado`;
-const LEVELS: { title: string; about: string; id?: ActivityId }[] = [
-  { id: 'materiales', title: 'Materiales de laboratorio', about: 'Ordena un estante: lleva cada material a su nombre y descubre para qué sirve.' },
-  { id: 'mezcla', title: 'Separación de mezclas', about: 'Haz tres separaciones cortas y, en avanzado, separa una mezcla de sal, caliza y arena.' },
-  { id: 'precipitados', title: 'Precipitación y reactivo limitante', about: 'Mezcla dos líquidos, obtén un sólido de color y, en avanzado, calcula el rendimiento.' },
-  { id: 'gases', title: 'Gases y rendimiento', about: 'Produce tres gases y reconócelos con fuego. En avanzado, obtén oxígeno y calcula el rendimiento.' },
+const LEVELS: { title: string; about: string; short?: string; id?: ActivityId }[] = [
+  { id: 'materiales', title: 'Materiales de laboratorio', short: 'Materiales', about: 'Ordena un estante: lleva cada material a su nombre y descubre para qué sirve.' },
+  { id: 'mezcla', title: 'Separación de mezclas', short: 'Mezclas', about: 'Haz tres separaciones cortas y, en avanzado, separa una mezcla de sal, caliza y arena.' },
+  { id: 'precipitados', title: 'Precipitación y reactivo limitante', short: 'Precipitación', about: 'Mezcla dos líquidos, obtén un sólido de color y, en avanzado, calcula el rendimiento.' },
+  { id: 'gases', title: 'Gases y rendimiento', short: 'Gases', about: 'Produce tres gases y reconócelos con fuego. En avanzado, obtén oxígeno y calcula el rendimiento.' },
   { id: 'acidos', title: 'Ácidos y bases', about: 'Predice si seis sustancias son ácidas, neutras o básicas y compruébalo con un indicador.' },
   { title: 'Concentraciones', about: 'Prepara soluciones y calcula su molaridad al diluirlas.' },
   { title: 'Titulación', about: 'Mide la concentración de un ácido con una base.' },
-  { title: 'Equilibrio ácido-base', about: 'Trabaja con Ka, pKa y soluciones amortiguadoras.' },
+  { title: 'Equilibrio ácido-base', short: 'Equilibrio', about: 'Trabaja con Ka, pKa y soluciones amortiguadoras.' },
 ];
+
+/** En qué dificultades se completó; vacío si en ninguna. */
+function doneText(id: ActivityId): string {
+  const basic = localStorage.getItem(DONE_KEYS[id]) !== null;
+  const advanced = id !== 'acidos' && localStorage.getItem(advancedKey(id)) !== null;
+  if (!basic && !advanced) return '';
+  return `Completado${id === 'acidos' ? '' : basic && advanced ? ' en básico y avanzado' : advanced ? ' en avanzado' : ' en básico'}.`;
+}
 
 function renderHome(): void {
   $('levels').replaceChildren(
     ...LEVELS.map(({ id, title, about }, i) => {
       const li = el('li');
       li.append(el('h2', `Nivel ${i + 1}: ${title}`), el('p', id ? about : `${about} En preparación.`));
-      const done = id && localStorage.getItem(DONE_KEYS[id]) !== null;
-      const advanced = id && id !== 'acidos' && localStorage.getItem(advancedKey(id)) !== null;
-      if (done || advanced) {
-        const where = id === 'acidos' ? '' : done && advanced ? ' en básico y avanzado' : advanced ? ' en avanzado' : ' en básico';
-        li.append(el('p', `Completado${where}. Puedes repetirlo cuando quieras.`));
-      }
-      if (id) {
-        const start = el('div', '', 'start');
-        start.append(
-          button('Usar cámara y manos', () => begin(id, true), 'primary'),
-          button('Usar solo la pantalla', () => begin(id, false)),
-        );
-        li.append(start);
-      }
+      const done = id && doneText(id);
+      if (done) li.append(el('p', `${done} Puedes repetirlo cuando quieras.`));
+      if (id) li.append(button(`Entrar al nivel ${i + 1}`, () => begin(id)));
       return li;
     }),
   );
@@ -79,7 +78,7 @@ function renderHome(): void {
 /** Nombre o pseudónimo que sale en el reporte. Se olvida al cerrar la app. */
 let student = '';
 let mode: Mode = 'basico';
-let pending: { id: ActivityId; withHands: boolean } | null = null;
+let pending: ActivityId = 'materiales';
 
 /** Qué cambia entre básico y avanzado. */
 const MODE_TEXT: Record<Exclude<ActivityId, 'acidos'>, [string, string]> = {
@@ -89,19 +88,73 @@ const MODE_TEXT: Record<Exclude<ActivityId, 'acidos'>, [string, string]> = {
   gases: ['Tres gases, cada uno por su cuenta y con pistas.', 'Obtener O₂ calentando KClO₃, sin pistas y con cálculos.'],
 };
 
-/** Las actividades con reporte piden antes el nombre. */
-function begin(id: ActivityId, withHands: boolean): void {
-  if (id === 'acidos') return void enter(id, withHands);
-  pending = { id, withHands };
-  const [basic, advanced] = MODE_TEXT[id];
-  $('about-basic').textContent = basic;
-  $('about-advanced').textContent = advanced;
+/** Antes de empezar se elige cómo trabajar; las actividades con reporte piden además el nombre y la dificultad. */
+function begin(id: ActivityId): void {
+  pending = id;
+  const plain = id === 'acidos';
+  $('who-title').textContent = LEVELS.find((l) => l.id === id)!.title;
+  $('who-person').hidden = $('who-mode').hidden = plain;
   const input = $<HTMLInputElement>('student');
   input.value = student;
   input.setCustomValidity('');
-  $<HTMLDialogElement>('who').showModal();
-  input.select();
+  if (!plain) [$('about-basic').textContent, $('about-advanced').textContent] = MODE_TEXT[id];
+  const dialog = $<HTMLDialogElement>('who');
+  dialog.returnValue = '';
+  dialog.showModal();
+  dialog.scrollTop = 0;
+  // En el celular, el teclado taparía las opciones.
+  if (!plain && matchMedia('(pointer: fine)').matches) input.select();
+  else (document.activeElement as HTMLElement | null)?.blur();
 }
+
+// ---------- Plano ----------
+
+let campus: Campus | null = null;
+/** Se llegó a la sala caminando: al salir se vuelve al pasillo. */
+let walking = false;
+
+async function openCampus(): Promise<void> {
+  walking = true;
+  $('home').hidden = true;
+  $('campus').hidden = false;
+  await document.fonts.load('700 14px "Montserrat Variable"');
+  if (!walking || running) return;
+  campus ??= new Campus($<HTMLCanvasElement>('plan'), LEVELS.map((l) => !!l.id), { near: showRoom, enter: (i) => begin(LEVELS[i].id!) });
+  campus.name = student;
+  campus.start(LEVELS.map(({ id, title, short }) => ({ title: short ?? title, open: !!id, done: !!id && !!doneText(id) })));
+}
+
+function closeCampus(): void {
+  walking = false;
+  campus?.stop();
+  $('campus').hidden = true;
+  $('home').hidden = false;
+  renderHome();
+  demo?.wake();
+}
+
+function showRoom(index: number | null): void {
+  const room = index === null ? null : LEVELS[index];
+  $('room').replaceChildren(...(room
+    ? [el('h2', `Nivel ${index! + 1}: ${room.title}`), el('p', room.id ? `${doneText(room.id)} Cruza la puerta para entrar.`.trim() : 'Esta sala está en preparación.')]
+    : [el('h2', 'Laboratorio Illari'), el('p', 'Camina por el pasillo y cruza la puerta de una sala.')]));
+}
+
+/** Sale de la sala a la que se entró, o que se dejó sin empezar. */
+function backToHall(): void {
+  campus?.leave(LEVELS.findIndex((l) => l.id === pending));
+  void openCampus();
+}
+
+for (const node of $('pad').querySelectorAll('button')) {
+  const go = node.dataset.go as Direction;
+  const lift = () => { campus?.lift(go); node.classList.remove('on'); };
+  node.onpointerdown = (e) => { e.preventDefault(); node.setPointerCapture(e.pointerId); campus?.press(go); node.classList.add('on'); };
+  node.onpointerup = node.onpointercancel = node.onlostpointercapture = lift;
+  node.oncontextmenu = (e) => e.preventDefault();
+}
+$('walk').onclick = () => void openCampus();
+$('leave').onclick = closeCampus;
 
 const EXAMPLES: [number, string][] = [
   [0.8, 'ácido de batería'], [1.7, 'jugo gástrico'], [2.5, 'gaseosa cola'], [4.2, 'jugo de tomate'],
@@ -174,6 +227,7 @@ let running = false;
 let wasPinching = false;
 /** Hay que mostrar la mano abierta antes de agarrar; evita tomar cosas al reaparecer con el puño cerrado. */
 let armed = false;
+let handSeen = 0;
 let notice = '';
 let wakeLock: WakeLockSentinel | null = null;
 
@@ -220,7 +274,8 @@ async function enter(id: ActivityId, withHands: boolean): Promise<void> {
   notice = '';
   useHands = false;
   running = true;
-  $('home').hidden = true;
+  campus?.stop();
+  $('home').hidden = $('campus').hidden = true;
   $('lab').hidden = false;
   renderPanel();
   const stage = await loadStage(id);
@@ -245,6 +300,7 @@ async function startCamera(facing: 'environment' | 'user'): Promise<void> {
     await tracker.start(facing);
     if (!running) return stopCamera();
     useHands = true;
+    handSeen = performance.now();
     flip.hidden = false;
   } catch (error) {
     console.error(error);
@@ -277,6 +333,7 @@ function exit(): void {
   void wakeLock?.release();
   wakeLock = null;
   $('lab').hidden = true;
+  if (walking) return backToHall();
   $('home').hidden = false;
   renderHome();
   demo?.wake();
@@ -346,17 +403,26 @@ function followHand(now: number): void {
   const cursor = $('cursor');
   cursor.hidden = !hand;
   if (!hand) {
-    if (wasPinching) lab!.release();
-    wasPinching = armed = false;
-    status('Muestra una mano');
+    if (wasPinching) {
+      lab!.release();
+      armed = false;
+    }
+    wasPinching = false;
+    // Si estaba abierta y se pierde un instante, al reaparecer cerrada todavía puede agarrar.
+    if (now - handSeen > 1500) armed = false;
+    // Pasado un rato, lo más común es que la mano esté demasiado cerca.
+    status(now - handSeen > 5000 ? 'Aleja la mano: que se vea entera' : 'Muestra una mano');
     return;
   }
+  handSeen = now;
   cursor.style.transform = `translate(${hand.x}px, ${hand.y}px)`;
   cursor.classList.toggle('pinching', hand.pinching);
   if (!hand.pinching) armed = true;
   if (hand.pinching && !wasPinching && armed) {
     const target = document.elementFromPoint(hand.x, hand.y);
-    if (target instanceof HTMLButtonElement) target.click();
+    // Salir y girar la cámara quedan para el dedo: cerca del borde se tocarían sin querer.
+    if (target?.closest('#exit, #flip')) { /* nada */ }
+    else if (target instanceof HTMLButtonElement) target.click();
     else grab(hand.x, hand.y, hand.roll);
   } else if (!hand.pinching && wasPinching) {
     lab!.drop();
@@ -409,7 +475,7 @@ const closing = () => [
   button(canSend() ? 'Descargar' : 'Descargar PDF', (e) => void deliver(e, async (file) => (await import('./report')).download(file)),
     canSend() ? '' : 'primary wide'),
   act('Repetir', restart),
-  button('Inicio', exit),
+  button('Salir de la sala', exit),
 ];
 
 function talkSorting(): Talk {
@@ -602,7 +668,7 @@ function talk(): Talk {
       surprises.length ? `Conviene repasar lo que no esperabas: ${list(surprises)}.` : 'Todas tus predicciones se cumplieron.'}`,
     actions: [
       act('Repetir', () => { level = new Level1(); }),
-      button('Volver al inicio', exit, 'primary'),
+      button('Salir de la sala', exit, 'primary'),
     ],
   };
 }
@@ -695,28 +761,32 @@ canvas.addEventListener('pointerup', (e) => { if (e.isPrimary) lab?.drop(); });
 canvas.addEventListener('pointercancel', (e) => { if (e.isPrimary) lab?.release(); });
 $('student').oninput = () => $<HTMLInputElement>('student').setCustomValidity('');
 $('who-cancel').onclick = () => $<HTMLDialogElement>('who').close();
+$<HTMLDialogElement>('who').onclose = () => { if (walking && $<HTMLDialogElement>('who').returnValue !== 'empezar') backToHall(); };
 $('who-form').onsubmit = (e) => {
   e.preventDefault();
+  const data = new FormData(e.currentTarget as HTMLFormElement);
   const input = $<HTMLInputElement>('student');
   const name = input.value.trim().replace(/\s+/g, ' ');
-  if (!/[a-z0-9à-ÿ]/i.test(name)) {
+  if (pending !== 'acidos' && !/[a-z0-9à-ÿ]/i.test(name)) {
     input.setCustomValidity('Escribe un nombre o pseudónimo con letras o números.');
     input.reportValidity();
     return;
   }
-  student = name;
-  mode = new FormData(e.currentTarget as HTMLFormElement).get('mode') as Mode;
-  $<HTMLDialogElement>('who').close();
-  if (pending) void enter(pending.id, pending.withHands);
+  if (pending !== 'acidos') {
+    student = name;
+    mode = data.get('mode') as Mode;
+  }
+  $<HTMLDialogElement>('who').close('empezar');
+  void enter(pending, data.get('control') === 'manos');
 };
 $('exit').onclick = exit;
 $('help').onclick = () => { helping = !helping; renderHelp(); };
 $('flip').onclick = () => void startCamera(tracker?.facing === 'user' ? 'environment' : 'user');
-addEventListener('resize', layout);
+addEventListener('resize', () => { layout(); if (!$('campus').hidden) campus?.resize(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) void keepAwake(); });
 
 if (import.meta.env.DEV) {
-  Object.assign(window, { illari: { level: () => level, sorting: () => sorting, mix: experiment, series: () => onBench()?.series, where: (id: string) => lab?.screenPosition(id) } });
+  Object.assign(window, { illari: { level: () => level, sorting: () => sorting, mix: experiment, series: () => onBench()?.series, where: (id: string) => lab?.screenPosition(id), campus: () => campus } });
 }
 setupDemo();
 renderHome();

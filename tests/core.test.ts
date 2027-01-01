@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { classify, formatScientific, hydrogenConcentration, indicatorColorName, pHFromHydrogen, universalIndicator, type Category } from '../src/chemistry';
 import { GestureReader, videoToScreen, wrapAngle, type Point } from '../src/gestures';
 import { CHALLENGE, DROPS, hintText, Level1, MAX_HINTS, SUBSTANCES, TARGET_ML } from '../src/level1';
+import { Building, type Direction } from '../src/building';
 import { Basics, Gases, Precipitations } from '../src/basics';
 import { COOL_S, GASES, GasRun, type GasToolId } from '../src/gas';
 import { DROPS as TUBE_DROPS, type InstrumentId, Precipitation, REACTIONS } from '../src/precipitation';
@@ -128,7 +129,17 @@ describe('gestos', () => {
   it('ubica la mano sobre el video recortado', () => {
     expect(videoToScreen({ x: 0.5, y: 0.5 }, video, screen, false)).toEqual({ x: 200, y: 400 });
     expect(videoToScreen({ x: 0.6, y: 1 }, video, screen, true).x).toBeLessThan(200);
-    expect(videoToScreen({ x: 0.5, y: 1 }, video, screen, false).y).toBeCloseTo(800);
+  });
+  it('en vertical y en horizontal se llega a toda la pantalla sin sacar la mano de la imagen', () => {
+    for (const size of [screen, { width: 780, height: 360 }, { width: 915, height: 330 }]) {
+      for (const source of [video, { width: 480, height: 640 }, { width: 640, height: 360 }]) {
+        const low = videoToScreen({ x: 0.1, y: 0.1 }, source, size, false);
+        const high = videoToScreen({ x: 0.9, y: 0.9 }, source, size, false);
+        expect([low.x < size.width * 0.06, low.y < size.height * 0.06, high.x > size.width * 0.94, high.y > size.height * 0.94]).toEqual([true, true, true, true]);
+        const out = videoToScreen({ x: 0.5, y: 1.2 }, source, size, false);
+        expect(out.y).toBeLessThan(size.height);
+      }
+    }
   });
   it('normaliza ángulos', () => {
     expect(wrapAngle(1.5 * Math.PI)).toBeCloseTo(-Math.PI / 2);
@@ -644,5 +655,33 @@ describe('gases', () => {
     const half = run(new GasRun(), ['clorato']);
     half.finish();
     for (const p of [series, new Gases(), bad, half]) expect((await buildReport(p, 'Ana')).length).toBeGreaterThan(1000);
+  });
+});
+
+describe('plano del edificio', () => {
+  const building = new Building([true, true, true, true, true, false, false, false]);
+  const go = (from: { x: number; y: number }, direction: Direction, seconds = 20, until = (_: { x: number; y: number }) => false) => {
+    let at = from;
+    for (let t = 0; t < seconds && !until(at); t += 0.016) at = building.walk(at, direction, 0.016);
+    return at;
+  };
+  it('se puede caminar hasta cada sala abierta y no entrar en las cerradas', () => {
+    for (const room of building.rooms) {
+      // Sin apuntar justo al centro de la puerta.
+      for (const off of [-20, 0, 20]) {
+        const front = go(building.start, 'arriba', 20, (at) => at.y <= room.door.y + off);
+        expect(front.y).toBeLessThanOrEqual(room.door.y + off);
+        const beside = go(front, room.side, 3, (at) => !!building.inside(at));
+        expect(building.inside(beside)?.index).toBe(room.open ? room.index : undefined);
+      }
+      expect(building.near(building.outside(room))).toBe(room);
+      expect(building.inside(building.outside(room))).toBeNull();
+    }
+  });
+  it('las paredes detienen', () => {
+    for (const direction of ['arriba', 'abajo', 'izquierda', 'derecha'] as const) {
+      const at = go(building.start, direction);
+      expect([at.x > 8, at.y > 8, at.x < building.width - 8, at.y < building.height - 8]).toEqual([true, true, true, true]);
+    }
   });
 });

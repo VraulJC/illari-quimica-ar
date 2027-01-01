@@ -18,21 +18,46 @@
         <p id="demo-text"></p>
         <input id="demo-range" type="range" min="0" max="14" step="0.1" value="9" aria-label="pH" />
       </section>
+      <button id="walk" type="button" class="primary">Entrar al laboratorio</button>
+      <h2 id="direct">O ve directo a una sala</h2>
       <ol id="levels"></ol>
     </main>
 
+    <div id="campus" hidden>
+      <canvas id="plan" role="img" aria-label="Plano del laboratorio, con un pasillo y salas a los lados"></canvas>
+      <section id="guide">
+        <div id="where">
+          <div id="room" aria-live="polite"></div>
+          <button id="leave" type="button">Salir</button>
+        </div>
+        <div id="pad" role="group" aria-label="Mover">
+          <button type="button" data-go="arriba" aria-label="Arriba"></button>
+          <button type="button" data-go="izquierda" aria-label="Izquierda"></button>
+          <button type="button" data-go="abajo" aria-label="Abajo"></button>
+          <button type="button" data-go="derecha" aria-label="Derecha"></button>
+        </div>
+      </section>
+    </div>
+
     <dialog id="who" aria-labelledby="who-title">
       <form id="who-form" novalidate>
-        <h2 id="who-title">¿Quién hará la actividad?</h2>
+        <h2 id="who-title"></h2>
+        <div id="who-person">
         <label for="student">Nombre o pseudónimo</label>
         <input id="student" type="text" maxlength="40" autocomplete="name" autocapitalize="words" enterkeyhint="go" aria-describedby="who-note" />
         <p id="who-note">Aparecerá en el reporte que podrás enviar a tu profesor o profesora al terminar.</p>
-        <fieldset>
+        </div>
+        <fieldset id="who-mode">
           <legend>Dificultad</legend>
           <label><input type="radio" name="mode" value="basico" checked /><span><b>Básico</b> <span id="about-basic"></span></span></label>
           <label><input type="radio" name="mode" value="avanzado" /><span><b>Avanzado</b> <span id="about-advanced"></span></span></label>
         </fieldset>
-        <div>
+        <fieldset>
+          <legend>Cómo vas a trabajar</legend>
+          <label><input type="radio" name="control" value="manos" checked /><span><b>Con cámara y manos</b> Junta los dedos para tomar y ábrelos para soltar.</span></label>
+          <label><input type="radio" name="control" value="pantalla" /><span><b>Solo con la pantalla</b> Arrastra con el dedo.</span></label>
+        </fieldset>
+        <div class="buttons">
           <button id="who-cancel" type="button">Cancelar</button>
           <button type="submit" class="primary">Empezar</button>
         </div>
