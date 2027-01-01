@@ -46,8 +46,10 @@
       <div id="bar">
         <button id="exit" type="button">Salir</button>
         <p id="hand-status" role="status"></p>
+        <button id="help" type="button" aria-expanded="false" aria-controls="reaction">Ayuda</button>
         <button id="flip" type="button" aria-label="Girar cámara" hidden>Girar</button>
       </div>
+      <section id="reaction" aria-live="polite" hidden></section>
       <section id="panel">
         <div id="scale" aria-hidden="true"></div>
         <div id="message" aria-live="polite"></div>

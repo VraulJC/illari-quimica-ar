@@ -4,6 +4,7 @@ import {
   overFunnel, type Pose, type Solid, SPOUT, type Tool, WATERY, WorkBench, Z,
 } from './bench';
 import { buildEquipment, buildPlate } from './equipment';
+import { balance } from './practice';
 import { Beaker, Bottle, buildDrop, glassShell, mesh, v2 } from './glassware';
 import {
   DROPS, type InstrumentId, isReagent, OUTCOMES, plateName, type Precipitation, type ReagentId, REAGENTS, RACKS, REACTIONS, WASH_ML,
@@ -147,9 +148,8 @@ export class PrecipLab extends WorkBench<Precipitation> {
     this.droplet.visible = false;
 
     // Vaso: el sólido aparece al juntarse los dos reactivos y luego se asienta un poco.
-    const { formed } = practice;
     // Precipita apenas se tocan: el color llega antes de terminar de verter.
-    this.cloud += (Math.min(1, formed * 4) - this.cloud) * (1 - Math.exp(-dt * 3));
+    this.cloud += ((practice.mixed ? 1 : 0) - this.cloud) * (1 - Math.exp(-dt * 3));
     const blue = practice.ml('cobre') > 0 ? 1 - this.cloud : 0;
     const clear = WATERY.clone().lerp(BLUE, blue * 0.8);
     const beaker = this.beaker.group;
@@ -178,11 +178,16 @@ export class PrecipLab extends WorkBench<Precipitation> {
     this.residue.material.color.copy(tone);
     // Entre el papel y el vidrio le llega poca luz.
     this.residue.material.emissive.copy(tone).multiplyScalar(0.35);
-    this.residue.scale.setScalar(Math.max(0.001, 0.9 * Math.cbrt(filter)));
+    // Más sólido cuanto más reaccionó.
+    const amount = Math.cbrt(Math.min(1.6, balance(...practice.reactants).extent / 4));
+    this.residue.scale.setScalar(Math.max(0.001, 0.9 * Math.min(1, amount) * Math.cbrt(filter)));
     this.products[0].object.visible = removed;
     this.heap.material.color.copy(tone);
+    this.heap.scale.setScalar(Math.max(0.3, amount));
     const shared = advanced && filtered ? 6 : 0;
-    this.collector.setLiquid(WATERY, CLEAR + 0.08, WATERY);
+    // Si sobró CuSO₄, el filtrado sale azul.
+    const tint = practice.excess === 'cobre' ? 0.5 : 0;
+    this.collector.setLiquid(WATERY.clone().lerp(BLUE, tint), CLEAR + 0.08 + tint * 0.3, WATERY);
     this.collector.update(dt, (practice.solutionMl * filter - shared + practice.washMl) / 50, 0);
     if (active === 'piceta') this.squirt('piceta', FUNNEL_X, origin.y + FUNNEL_Y + 0.78);
     if ((active === 'vaso' && filter > 0.08) || (active === 'piceta' && practice.washMl < WASH_ML)) {
@@ -191,13 +196,13 @@ export class PrecipLab extends WorkBench<Precipitation> {
       this.droplet.position.set(origin.x + FUNNEL_X, lerp(origin.y + FUNNEL_Y - 0.04, origin.y + this.collector.surfaceY * COLLECTOR_SCALE, t * t), Z);
     }
 
-    // Tubos con filtrado: solo el que recibe KI se pone amarillo.
+    // Tubos con filtrado: se pone amarillo el que recibe el reactivo que se había acabado.
     this.tubeRack.visible = advanced && filtered;
     if (!this.tubeRack.visible) return;
-    const yellow = smoothstep((practice.drops.get('yoduro') ?? 0) / DROPS, 0.15, 1);
     const lead = new THREE.Color(REACTIONS[0].color);
     this.tubes.forEach(({ liquid, sediment }, i) => {
-      const t = i === 0 ? yellow : 0;
+      const id = DROPPED[i];
+      const t = id && practice.turns(id) ? smoothstep((practice.drops.get(id) ?? 0) / DROPS, 0.15, 1) : 0;
       liquid.material.color.lerpColors(WATERY, lead, t);
       liquid.material.opacity = lerp(0.45, 0.92, t);
       sediment.visible = t > 0.3;

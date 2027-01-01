@@ -1,16 +1,18 @@
-import { type Gauge, grams, number, percent, type Question, round2, Routine } from './practice';
+import {
+  balance, type Chemistry, excessQuestion, type Gauge, grams, limitingQuestion, mmol, number, percent, type Question, type Reactant, round2, Routine,
+} from './practice';
 
 export type ReagentId = 'yoduro' | 'plomo' | 'cobre' | 'soda' | 'calcio' | 'carbonato';
 export type InstrumentId = ReagentId | 'vaso' | 'piceta' | 'bagueta' | 'mechero' | 'estufa';
 
-export interface Reagent { formula: string; name: string; molar: number; ml: number }
+export interface Reagent { formula: string; name: string; molar: number }
 export const REAGENTS: Record<ReagentId, Reagent> = {
-  yoduro: { formula: 'KI', name: 'Yoduro de potasio', molar: 0.5, ml: 15 },
-  plomo: { formula: 'Pb(NO₃)₂', name: 'Nitrato de plomo(II)', molar: 0.5, ml: 15 },
-  cobre: { formula: 'CuSO₄', name: 'Sulfato de cobre(II)', molar: 0.5, ml: 15 },
-  soda: { formula: 'NaOH', name: 'Hidróxido de sodio', molar: 1, ml: 20 },
-  calcio: { formula: 'CaCl₂', name: 'Cloruro de calcio', molar: 0.5, ml: 15 },
-  carbonato: { formula: 'Na₂CO₃', name: 'Carbonato de sodio', molar: 0.5, ml: 25 },
+  yoduro: { formula: 'KI', name: 'Yoduro de potasio', molar: 0.5 },
+  plomo: { formula: 'Pb(NO₃)₂', name: 'Nitrato de plomo(II)', molar: 0.5 },
+  cobre: { formula: 'CuSO₄', name: 'Sulfato de cobre(II)', molar: 0.5 },
+  soda: { formula: 'NaOH', name: 'Hidróxido de sodio', molar: 0.5 },
+  calcio: { formula: 'CaCl₂', name: 'Cloruro de calcio', molar: 0.5 },
+  carbonato: { formula: 'Na₂CO₃', name: 'Carbonato de sodio', molar: 0.4 },
 };
 const TOOL_NAMES: Record<Exclude<InstrumentId, ReagentId>, string> = {
   vaso: 'Vaso', piceta: 'Agua destilada', bagueta: 'Bagueta', mechero: 'Mechero', estufa: 'Estufa 90 °C',
@@ -28,56 +30,56 @@ export const RACKS: Record<'basico' | 'avanzado', InstrumentId[]> = {
 };
 
 export type ReactionId = 'amarillo' | 'azul' | 'blanco';
-export interface Reaction extends Question {
+export interface Reaction {
   id: ReactionId;
   name: string;
   solid: string;
   color: number;
   reagents: [ReagentId, ReagentId];
+  coefficients: [number, number];
   goal: string;
   hint: string;
   equation: string;
+  /** Pregunta propia; todas llevan además la del reactivo limitante. */
+  concept?: Question;
   /** Idea que queda al terminar. */
   idea: string;
 }
 export const REACTIONS: Reaction[] = [
   {
-    id: 'amarillo', name: 'Sólido amarillo', solid: 'PbI₂', color: 0xf7c815, reagents: ['plomo', 'yoduro'],
+    id: 'amarillo', name: 'Sólido amarillo', solid: 'PbI₂', color: 0xf7c815, reagents: ['plomo', 'yoduro'], coefficients: [1, 2],
     goal: 'Forma PbI₂: elige dos reactivos', hint: 'El PbI₂ lleva Pb²⁺ e I⁻. Busca esos elementos en las fórmulas de los frascos.',
     equation: 'Pb(NO₃)₂ + 2 KI → PbI₂ + 2 KNO₃',
-    question: '¿Qué indica que hubo una reacción química?', data: 'Pb(NO₃)₂ + 2 KI → PbI₂ + 2 KNO₃',
-    method: 'Al mezclar dos líquidos incoloros apareció un sólido amarillo',
-    options: [
-      ['Apareció un sólido'],
-      ['Subió el nivel', 'El nivel sube siempre que se agrega líquido, aunque nada reaccione.'],
-      ['Se movió el líquido', 'Mover un líquido no forma sustancias nuevas.'],
-    ],
+    concept: {
+      question: '¿Qué indica que hubo una reacción química?', data: 'Pb(NO₃)₂ + 2 KI → PbI₂ + 2 KNO₃',
+      method: 'Al mezclar dos líquidos incoloros apareció un sólido amarillo',
+      options: [
+        ['Apareció un sólido'],
+        ['Subió el nivel', 'El nivel sube siempre que se agrega líquido, aunque nada reaccione.'],
+        ['Se movió el líquido', 'Mover un líquido no forma sustancias nuevas.'],
+      ],
+    },
     idea: 'Los dos líquidos eran incoloros. El sólido amarillo es una sustancia nueva: eso es un precipitado.',
   },
   {
-    id: 'azul', name: 'Sólido azul', solid: 'Cu(OH)₂', color: 0x3f9fe0, reagents: ['cobre', 'soda'],
+    id: 'azul', name: 'Sólido azul', solid: 'Cu(OH)₂', color: 0x3f9fe0, reagents: ['cobre', 'soda'], coefficients: [1, 2],
     goal: 'Forma Cu(OH)₂: elige dos reactivos', hint: 'El Cu(OH)₂ lleva Cu²⁺ y OH⁻. Busca esos iones en las fórmulas de los frascos.',
     equation: 'CuSO₄ + 2 NaOH → Cu(OH)₂ + Na₂SO₄',
-    question: '¿Qué producto pasó por el papel?', data: 'CuSO₄ + 2 NaOH → Cu(OH)₂ + Na₂SO₄',
-    method: 'El Na₂SO₄ es soluble: sigue disuelto en el filtrado',
-    options: [
-      ['Na₂SO₄'],
-      ['Cu(OH)₂', 'Ese es el sólido azul que quedó en el papel.'],
-      ['Ninguno', 'Los iones Na⁺ y SO₄²⁻ no se ven, pero siguen disueltos en el filtrado.'],
-    ],
+    concept: {
+      question: '¿Qué producto pasó por el papel?', data: 'CuSO₄ + 2 NaOH → Cu(OH)₂ + Na₂SO₄',
+      method: 'El Na₂SO₄ es soluble: sigue disuelto en el filtrado',
+      options: [
+        ['Na₂SO₄'],
+        ['Cu(OH)₂', 'Ese es el sólido azul que quedó en el papel.'],
+        ['Ninguno', 'Los iones Na⁺ y SO₄²⁻ no se ven, pero siguen disueltos en el filtrado.'],
+      ],
+    },
     idea: 'El papel retiene el sólido. Lo que sigue disuelto lo atraviesa, aunque no se vea.',
   },
   {
-    id: 'blanco', name: 'Sólido blanco', solid: 'CaCO₃', color: 0xf3f2ec, reagents: ['calcio', 'carbonato'],
+    id: 'blanco', name: 'Sólido blanco', solid: 'CaCO₃', color: 0xf3f2ec, reagents: ['calcio', 'carbonato'], coefficients: [1, 1],
     goal: 'Forma CaCO₃: elige dos reactivos', hint: 'El CaCO₃ lleva Ca²⁺ y CO₃²⁻. Busca esos iones en las fórmulas de los frascos.',
     equation: 'CaCl₂ + Na₂CO₃ → CaCO₃ + 2 NaCl',
-    question: '¿Cuál fue el reactivo limitante?', data: 'CaCl₂: 7,5 mmol. Na₂CO₃: 12,5 mmol. Reaccionan 1 a 1.',
-    method: 'Los 7,5 mmol de CaCl₂ se acaban primero y sobran 5,0 mmol de Na₂CO₃',
-    options: [
-      ['CaCl₂'],
-      ['Na₂CO₃', 'De ese hay más: sobran 5,0 mmol. El limitante es el que se acaba primero.'],
-      ['Ninguno', 'Solo no habría limitante si las cantidades fueran iguales, porque reaccionan 1 a 1.'],
-    ],
     idea: 'Cuando se acaba el reactivo limitante, la reacción se detiene y el otro reactivo sobra.',
   },
 ];
@@ -88,26 +90,20 @@ export const OUTCOMES: { id: OutcomeId; name: string; hint: string }[] = [
   { id: 'filtrado', name: 'Filtrado', hint: 'El filtrado es el líquido que atravesó el papel.' },
 ];
 
-export type SlipId = 'volumen' | 'agitar' | 'lavar';
+export type SlipId = 'agitar' | 'lavar';
 export const SLIPS: Record<SlipId, { short: string; text: string }> = {
-  volumen: { short: 'no medir bien los 15 mL de KI', text: 'No se agregaron 15 mL de KI. Como era el limitante, con más KI se forma más PbI₂ que el calculado, y con menos, menos.' },
   agitar: { short: 'agitar muy poco', text: 'No se agitó lo suficiente. Parte de los reactivos no se encontró y se formó menos PbI₂.' },
   lavar: { short: 'no lavar el sólido', text: 'No se lavó el sólido. Quedaron sales disueltas que, al secarse, aumentaron la masa.' },
 };
 
 export const WASH_ML = 10;
 export const DROPS = 5;
-/** Lo que cabe si se sigue vertiendo de más, en avanzado. */
-const MOST_ML = 22;
-/** Diferencia de volumen que no se considera un error. */
-const TOLERANCE_ML = 1;
-/** En avanzado se puede seguir desde aquí: el Pb²⁺ sobra aunque se haya vertido todo el KI que cabe. */
-const LEAST_ML = 12;
+/** mL que se pueden verter de cada reactivo: la cantidad la decide quien hace la práctica. */
+export const LEAST_ML = 3;
+export const MOST_ML = 25;
+/** Al soltar el frasco, el volumen se lee de medio en medio mililitro. */
+const STEP_ML = 0.5;
 const POUR_ML_S = 5.8;
-/** En avanzado se vierte rápido y, cerca de la marca, despacio: así da tiempo de detenerse. */
-const FAST_ML_S = 7.5;
-const SLOW_ML_S = 3;
-const SLOW_FROM = 0.8;
 const FILTER_S = 2.7;
 const DRY_S = 3.6;
 const STIR_TRAVEL = 5.4;
@@ -145,11 +141,19 @@ export class Precipitation extends Routine<InstrumentId, OutcomeId> {
     return [this.reaction.goal, 'Agrega el reactivo que falta', 'Separa el sólido del líquido', 'Guarda cada producto en su lugar'];
   }
   ml(id: ReagentId): number { return this.poured.get(id) ?? 0; }
-  /** Volumen con el que ya se puede seguir. */
-  private least(id: ReagentId): number { return this.mode === 'avanzado' ? LEAST_ML : REAGENTS[id].ml; }
-  private full(id: ReagentId): boolean { return this.ml(id) >= this.least(id); }
-  /** Cuánto de la reacción ya pudo ocurrir, de 0 a 1. */
-  get formed(): number { return Math.min(1, ...this.reaction.reagents.map((id) => this.ml(id) / this.least(id))); }
+  private full(id: ReagentId): boolean { return this.ml(id) >= LEAST_ML; }
+  /** Los dos reactivos se tocan, y por eso ya hay sólido. */
+  get mixed(): boolean { return this.reaction.reagents.every((id) => this.ml(id) > 0); }
+  get reactants(): [Reactant, Reactant] {
+    const { reagents, coefficients } = this.reaction;
+    const [a, b] = reagents.map((id, i) => ({ formula: REAGENTS[id].formula, mmol: this.ml(id) * REAGENTS[id].molar, coefficient: coefficients[i] }));
+    return [a, b];
+  }
+  /** El reactivo que queda disuelto en el filtrado. */
+  get excess(): ReagentId | null {
+    const { excess } = balance(...this.reactants);
+    return excess && this.reaction.reagents.find((id) => REAGENTS[id].formula === excess.formula)!;
+  }
   get solutionMl(): number { return [...this.poured.values()].reduce((a, b) => a + b, 0); }
   get filtered(): boolean { return this.filter >= 1 && this.active !== 'vaso'; }
   get washed(): boolean { return this.washMl >= WASH_ML; }
@@ -182,14 +186,14 @@ export class Precipitation extends Routine<InstrumentId, OutcomeId> {
   }
 
   private impossible(tool: InstrumentId): string | null {
-    const both = this.formed >= 1;
+    const both = this.reaction.reagents.every((id) => this.full(id));
     if (!this.filtered) {
       switch (tool) {
         case 'vaso': return both ? null : 'Todavía no hay ningún sólido que filtrar.';
         case 'bagueta': return !both ? 'Todavía falta un reactivo en el vaso.' : this.stir >= 1 ? 'La mezcla ya está agitada.' : null;
         case 'piceta': return 'El agua se necesita después, para lavar el sólido.';
         case 'mechero': case 'estufa': return 'Primero hay que separar el sólido del líquido.';
-        default: return this.ml(tool as ReagentId) >= REAGENTS[tool as ReagentId].ml - TOLERANCE_ML ? 'El vaso ya tiene ese reactivo.' : null;
+        default: return this.ml(tool as ReagentId) >= MOST_ML ? 'Ya vertiste todo lo que había de ese reactivo.' : null;
       }
     }
     switch (tool) {
@@ -204,7 +208,7 @@ export class Precipitation extends Routine<InstrumentId, OutcomeId> {
 
   protected get pending(): { tool: InstrumentId; text: string } | null {
     for (const [id, ml] of this.poured) {
-      if (some(ml, this.least(id))) return { tool: id, text: `Van ${Math.floor(ml)} de ${REAGENTS[id].ml} mL. Completa el ${REAGENTS[id].formula}.` };
+      if (some(ml, LEAST_ML)) return { tool: id, text: `Hay muy poco ${REAGENTS[id].formula}. Vierte al menos ${LEAST_ML} mL.` };
     }
     for (const [id, n] of this.drops) if (some(n, DROPS)) return { tool: id, text: `Faltan gotas de ${REAGENTS[id].formula} en su tubo.` };
     if (some(this.filter, 1)) return { tool: 'vaso', text: 'Falta filtrar parte de la mezcla.' };
@@ -216,14 +220,9 @@ export class Precipitation extends Routine<InstrumentId, OutcomeId> {
   tick(dt: number, motion = 0): void {
     const { active } = this;
     if (!active || this.paused) return;
-    const advanced = this.mode === 'avanzado';
     if (isReagent(active)) {
       if (this.filtered) this.drops.set(active, Math.min(DROPS, (this.drops.get(active) ?? 0) + dt * 3.3));
-      else {
-        const { ml } = REAGENTS[active];
-        const rate = !advanced ? POUR_ML_S : this.ml(active) < ml * SLOW_FROM ? FAST_ML_S : SLOW_ML_S;
-        this.poured.set(active, Math.min(advanced ? MOST_ML : ml, this.ml(active) + dt * rate));
-      }
+      else this.poured.set(active, Math.min(MOST_ML, this.ml(active) + dt * POUR_ML_S));
     }
     switch (active) {
       case 'bagueta': this.stir = Math.min(1, this.stir + Math.min(motion, STIR_SPEED * dt) / STIR_TRAVEL); break;
@@ -231,16 +230,15 @@ export class Precipitation extends Routine<InstrumentId, OutcomeId> {
       case 'piceta': this.washMl = Math.min(WASH_ML, this.washMl + dt * POUR_ML_S); break;
       case 'estufa': this.dry = Math.min(1, this.dry + dt / DRY_S); break;
     }
-    // En avanzado uno mismo deja de verter; la estufa siempre se retira a mano.
-    const own = active === 'estufa' || (advanced && isReagent(active) && !this.filtered && this.ml(active) < MOST_ML);
-    if (this.enough && !own) this.conclude(active);
+    // La estufa siempre se retira a mano.
+    if (this.enough && active !== 'estufa') this.conclude(active);
   }
 
   /** La acción en curso ya hizo su efecto. */
   get enough(): boolean {
     const { active } = this;
     if (!active) return false;
-    if (isReagent(active)) return this.filtered ? (this.drops.get(active) ?? 0) >= DROPS : this.ml(active) >= REAGENTS[active].ml;
+    if (isReagent(active)) return this.filtered ? (this.drops.get(active) ?? 0) >= DROPS : this.ml(active) >= MOST_ML;
     switch (active) {
       case 'bagueta': return this.stir >= 1;
       case 'vaso': return this.filter >= 1;
@@ -255,14 +253,13 @@ export class Precipitation extends Routine<InstrumentId, OutcomeId> {
     if (!active) return null;
     const state = this.enough ? 'listo' : 'curso';
     if (isReagent(active)) {
-      const { formula, ml } = REAGENTS[active];
+      const { formula } = REAGENTS[active];
       if (this.filtered) {
         const n = this.drops.get(active) ?? 0;
         return { text: `${formula}: ${Math.floor(n)} de ${DROPS} gotas`, value: n / DROPS, state };
       }
       const now = this.ml(active);
-      if (this.mode === 'basico') return { text: `${formula}: ${Math.floor(now)} de ${ml} mL`, value: now / ml, state };
-      return { text: `${formula}: ${number(now, 1)} mL. Detente en ${ml} mL`, value: now / MOST_ML, mark: ml / MOST_ML, state: now > ml + TOLERANCE_ML ? 'exceso' : now >= ml - TOLERANCE_ML ? 'listo' : 'curso' };
+      return { text: `${formula}: ${number(now, 1)} mL`, value: now / MOST_ML, state: now >= LEAST_ML ? 'listo' : 'curso' };
     }
     const part = (what: string, value: number, done: string): Gauge => ({ text: value >= 1 ? done : `${what}: ${Math.floor(value * 100)} %`, value, state });
     switch (active) {
@@ -300,13 +297,15 @@ export class Precipitation extends Routine<InstrumentId, OutcomeId> {
       const { formula } = REAGENTS[tool];
       if (testing) {
         this.note(`${DROPS} gotas de ${formula} al filtrado`);
-        // El KI se acabó: queda Pb²⁺ disuelto, que precipita con más I⁻.
-        this.message = tool === 'yoduro' ? 'Con KI, el filtrado se puso amarillo.' : 'Con Pb(NO₃)₂, el filtrado no cambió.';
+        // Lo que quedó disuelto precipita al recibir el otro reactivo.
+        this.message = `Con ${formula}, el filtrado ${this.turns(tool) ? 'se puso amarillo' : 'no cambió'}.`;
       } else {
-        const total = `${number(this.ml(tool), this.mode === 'avanzado' ? 1 : 0)} mL`;
+        const ml = Math.round(this.ml(tool) / STEP_ML) * STEP_ML;
+        this.poured.set(tool, ml);
+        const total = `${number(ml, 1)} mL`;
         const again = this.used.some((text) => text.endsWith(`mL de ${formula}`));
         this.note(again ? `${formula} hasta ${total}` : `${total} de ${formula}`);
-        this.message = this.formed >= 1 ? `Apareció un ${reaction.name.toLowerCase()}.` : `El vaso tiene ${formula}.`;
+        this.message = this.mixed ? `Apareció un ${reaction.name.toLowerCase()}.` : `El vaso tiene ${total} de ${formula}.`;
       }
       return;
     }
@@ -319,8 +318,7 @@ export class Precipitation extends Routine<InstrumentId, OutcomeId> {
         break;
       case 'piceta': this.note('Agua destilada'); this.message = 'El agua arrastró las sales disueltas entre los granos.'; break;
       case 'estufa': {
-        const mmol = (this.ml('yoduro') * REAGENTS.yoduro.molar) / 2;
-        const made = (mmol * PBI2_G_MOL) / 1000;
+        const made = (balance(...this.reactants).extent * PBI2_G_MOL) / 1000;
         this.massG = round2(made * this.recovery * (UNSTIRRED + (1 - UNSTIRRED) * this.stir) + (this.washed ? 0 : UNWASHED_G));
         this.note('Estufa 90 °C');
         this.message = `Se secó y pesó: ${grams(this.massG)} de sólido amarillo.`;
@@ -335,28 +333,51 @@ export class Precipitation extends Routine<InstrumentId, OutcomeId> {
     return this.mode === 'basico' || this.massG !== null ? ['precipitado', 'filtrado'] : ['filtrado'];
   }
 
-  /** Masa de PbI₂ que corresponde a los 15 mL de KI del procedimiento. */
-  get theoreticalG(): number { return round2((REAGENTS.yoduro.ml * REAGENTS.yoduro.molar * PBI2_G_MOL) / 2 / 1000); }
+  /** El tubo con filtrado que recibe este reactivo forma sólido: del otro había de más. */
+  turns(id: ReagentId): boolean { return this.excess !== null && this.excess !== id; }
+
+  get chemistry(): Chemistry {
+    const { equation, solid } = this.reaction;
+    if (!this.mixed) {
+      const [only] = this.poured.keys();
+      return { now: false, note: only ? `En el vaso solo hay ${REAGENTS[only].formula} disuelto en agua.` : 'El vaso está vacío.' };
+    }
+    const { active } = this;
+    if (this.filtered && active && isReagent(active) && this.turns(active)) return { now: true, equation, note: 'Las gotas reaccionan con lo que sobró en el filtrado.' };
+    if (this.filtered && active && isReagent(active)) return { now: false, equation, note: `En el filtrado ya no queda nada que reaccione con ${REAGENTS[active].formula}.` };
+    if (this.filter <= 0 && active !== 'vaso') return { now: true, equation, note: `Se forma ${solid}, un sólido que no se disuelve en agua.` };
+    return { now: false, equation, note: 'Filtrar, lavar y secar separan sustancias, pero no forman otras nuevas.' };
+  }
+
+  /** Masa de PbI₂ que corresponde a las cantidades vertidas. */
+  get theoreticalG(): number { return round2((balance(...this.reactants).extent * PBI2_G_MOL) / 1000); }
   /** Rendimiento según la masa pesada, de 0 a 1. */
   get yielded(): number | null { return this.massG === null ? null : this.massG / this.theoreticalG; }
 
   protected questions(): Question[] {
-    if (this.mode === 'basico') return [this.reaction];
+    const [a, b] = this.reactants;
+    const limit = limitingQuestion(a, b);
+    const spare = excessQuestion(a, b);
+    if (this.mode === 'basico') return this.reaction.concept ? [this.reaction.concept, limit] : spare ? [limit, spare] : [limit];
     const t = this.theoreticalG;
     const m = this.massG!;
+    const { extent, limiting } = balance(a, b);
+    const mass = (n: number) => grams(round2((n * PBI2_G_MOL) / 1000));
+    const [lead, iodide] = [a.mmol, b.mmol];
+    const byIodide = limiting?.formula === b.formula;
+    const observed = `Gotas de KI: ${this.turns('yoduro') ? 'se puso amarillo' : 'no cambió'}. Gotas de Pb(NO₃)₂: ${this.turns('plomo') ? 'se puso amarillo' : 'no cambió'}.`;
     return [
+      limitingQuestion(a, b, observed),
+      ...(spare ? [spare] : []),
       {
-        question: '¿Cuál era el reactivo limitante?', data: 'El filtrado se puso amarillo con KI y no cambió con Pb(NO₃)₂.',
-        method: 'Al agregar KI se formó más PbI₂: en el filtrado sobraba Pb²⁺ y el KI se había acabado',
-        options: [['KI'], ['Pb(NO₃)₂', 'Ese sobraba: reaccionó cuando recibió más KI.'], ['Ninguno', 'Si se hubieran acabado los dos, ningún tubo habría cambiado.']],
-      },
-      {
-        question: '¿Cuánto PbI₂ se podía formar como máximo?', data: 'KI: 15 mL × 0,5 mol/L = 7,5 mmol. Se usan 2 KI por cada PbI₂ (461 g/mol).',
-        method: `7,5 mmol ÷ 2 × 461 g/mol = ${grams(t)}`,
+        question: '¿Cuánto PbI₂ se podía formar como máximo?',
+        data: `${byIodide ? `Se acaba el KI: ${mmol(iodide)}. Se usan 2 KI` : `Se acaba el Pb(NO₃)₂: ${mmol(lead)}. Se usa 1 Pb(NO₃)₂`} por cada PbI₂ (461 g/mol).`,
+        method: `${byIodide ? `${mmol(iodide)} ÷ 2` : mmol(lead)} × 461 g/mol = ${grams(t)}`,
         options: [
           [grams(t)],
-          [grams(round2(t * 2)), 'Falta dividir entre 2: cada PbI₂ necesita 2 KI.'],
-          [grams(round2(t * 4)), 'Es al revés: se divide entre 2, no se multiplica.'],
+          byIodide ? [mass(iodide), 'Falta dividir entre 2: cada PbI₂ necesita 2 KI.'] : [mass(lead * 2), 'Cada Pb(NO₃)₂ da un solo PbI₂, no dos.'],
+          byIodide ? [mass(lead), 'Ese cálculo usa el reactivo que sobra.'] : [mass(iodide / 2), 'Ese cálculo usa el reactivo que sobra.'],
+          [mass(extent / 2), 'Dividiste entre 2 una vez de más.'],
         ],
       },
       {
@@ -376,7 +397,6 @@ export class Precipitation extends Routine<InstrumentId, OutcomeId> {
   get slips(): SlipId[] {
     if (this.massG === null || this.mode === 'basico') return [];
     const slips: SlipId[] = [];
-    if (Math.abs(this.ml('yoduro') - REAGENTS.yoduro.ml) > TOLERANCE_ML) slips.push('volumen');
     if (this.stir < 1) slips.push('agitar');
     if (!this.washed) slips.push('lavar');
     return slips;

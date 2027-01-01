@@ -18,6 +18,9 @@ const BURNER_SIZE = 0.68;
 const STICK = 0.8;
 const SALTY = new THREE.Color(0xd9dde3);
 
+/** Gramos de cada sólido que se ven como un montón normal. */
+const BULK: Partial<Record<SubstanceId, number>> = { clorato: 1.2, manganeso: 0.5, bicarbonato: 1, zinc: 0.8 };
+
 const { lerp, smoothstep } = THREE.MathUtils;
 
 type Fill = THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
@@ -188,7 +191,7 @@ export class GasLab extends WorkBench<GasRun> {
     const strong = run.reacting && !run.ready && run.gas < 1 ? 1 : active === 'mechero' && run.flowing ? 0.35 : 0;
     this.foam += (strong - this.foam) * (1 - Math.exp(-dt * (strong ? 5 : 1.5)));
     this.fizz.show(new THREE.Vector3(origin.x + TUBE.x, origin.y + TUBE.y + 0.08, Z), TUBE.radius * 0.7, 0.42, this.time, this.foam);
-    const level = COLLECTOR.height * (1 - 0.88 * Math.min(1, run.collected));
+    const level = COLLECTOR.height * (1 - 0.88 * Math.min(1, run.collected) * run.fullness);
     this.rising.show(new THREE.Vector3(origin.x + BEAKER.x, origin.y + COLLECTOR.y, Z), COLLECTOR.radius * 0.5, Math.max(0.12, level - 0.06), this.time, run.flowing && run.hoseIn ? 0.7 : 0);
 
     // Tubo colector.
@@ -222,34 +225,24 @@ export class GasLab extends WorkBench<GasRun> {
     let solids = 0;
     let liquid = run.sucked ? 0.4 : 0;
     const tone = new THREE.Color(0, 0, 0);
-    for (const [id, part] of run.added) {
+    for (const [id, amount] of run.added) {
       const { unit, color } = SUBSTANCES[id];
-      if (unit === 'mL') { liquid = Math.max(liquid, part * 0.5); continue; }
-      const share = part * this.bulk(id, run);
+      if (unit === 'mL') { liquid = Math.max(liquid, 0.12 + amount * 0.023); continue; }
+      const share = (amount / BULK[id]!) * run.remaining(id);
       solids += share;
       tone.add(new THREE.Color(color).multiplyScalar(share));
     }
     if (solids > 0) tone.multiplyScalar(1 / solids);
     // El MnO₂ oscurece toda la mezcla, sobre todo cuando se reparte.
-    if (run.part('clorato') > 0 && run.part('manganeso') > 0) tone.lerp(new THREE.Color(0x4a4749), 0.3 + 0.6 * run.stir);
+    if (run.amount('clorato') > 0 && run.amount('manganeso') > 0) tone.lerp(new THREE.Color(0x4a4749), 0.3 + 0.6 * run.stir);
     this.solid.visible = solids > 0.02;
-    this.solid.scale.y = Math.max(0.01, solids * 0.3);
+    this.solid.scale.y = Math.max(0.01, Math.min(1.6, solids) * 0.3);
     this.solid.material.color.copy(tone);
     this.solid.material.emissive.setRGB(0.9, 0.22, 0.04).multiplyScalar(run.warm * 0.7);
     this.liquid.visible = liquid > 0.02;
     this.liquid.scale.y = Math.max(0.01, liquid);
     this.liquid.material.color.copy(WATERY).lerp(SALTY, this.foam * 0.8);
     this.liquid.material.opacity = lerp(0.45, 0.7, this.foam);
-  }
-
-  /** Espacio que ocupa cada sólido, contando lo que ya reaccionó. */
-  private bulk(id: SubstanceId, { gas }: GasRun): number {
-    switch (id) {
-      case 'bicarbonato': return 0.9 * (1 - gas);
-      case 'zinc': return 0.9 * (1 - gas / 2);
-      case 'clorato': return 1 - 0.3 * gas;
-      default: return 0.35;
-    }
   }
 
   private bendHose(end: THREE.Vector3): void {

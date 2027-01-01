@@ -93,9 +93,18 @@ button:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
   padding: max(10px, env(safe-area-inset-top)) 12px 0; pointer-events: none;
 }
 #bar button { pointer-events: auto; font-size: 17px; padding: 8px 14px; }
-#hand-status { font-size: 17px; text-align: center; background: var(--sky); padding: 6px 12px; }
+#hand-status { font-size: 15px; line-height: 1.2; text-align: center; background: var(--sky); padding: 6px 10px; margin-inline: auto; }
 #hand-status:empty { visibility: hidden; }
 
+#help[aria-expanded='true'] { background: var(--blue); color: #fff; }
+/* No captura toques: se puede seguir trabajando con la ayuda abierta. */
+#reaction {
+  position: absolute; top: calc(max(10px, env(safe-area-inset-top)) + 54px); right: 12px; max-width: min(330px, 100% - 24px);
+  padding: 10px 14px; background: var(--sky); border: 2px solid var(--blue); pointer-events: none;
+}
+#reaction h2 { font-family: var(--title); color: var(--blue); font-size: 15px; font-weight: 700; }
+#reaction p { margin-top: 4px; font-size: 14px; line-height: 1.35; color: var(--muted); text-wrap: pretty; }
+#reaction p.equation { font-size: 16px; font-weight: 600; color: var(--text); }
 #panel {
   /* Casi opaco a propósito: con un fondo opaco, Chromium puede recortar el lienzo 3D que queda detrás. */
   position: absolute; inset: auto 0 0; background: rgb(184 227 233 / .99);
@@ -133,4 +142,5 @@ button:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
 @media (orientation: landscape) and (max-height: 600px) {
   #panel { inset: 0 0 0 auto; width: 210px; overflow-y: auto; }
   #bar { right: 210px; }
+  #reaction { right: 222px; max-width: min(330px, 100% - 234px); }
 }

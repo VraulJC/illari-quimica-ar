@@ -1,7 +1,7 @@
 import { MATERIALS, MODE_NAMES, QUESTION, type Mode, Sorting } from './materials';
 import { FAULTS, percent, Mixture, TOOLS, toolName, type Composition, EXERCISES, type ProductId, type ToolId } from './mixture';
 import { GAS_SLIPS, GASES, GasRun, gasToolName } from './gas';
-import { grams, number, type Practice as Exercise, percent as portion, type Routine } from './practice';
+import { grams, mmol, number, type Practice as Exercise, percent as portion, type Routine, summary } from './practice';
 import { Basics, Gases, Precipitations, type Series } from './basics';
 import { instrumentName, Precipitation, REACTIONS, REAGENTS, SLIPS, type InstrumentId, type OutcomeId } from './precipitation';
 import { BAD, formatDate, formatDuration, GOOD, GREY, plural, Sheet, type Cell } from './sheet';
@@ -83,13 +83,15 @@ interface SeriesPage<R> {
   title: string;
   many: string;
   items: { id: string; name: string; steps: number }[];
+  /** Preguntas de un ejercicio que aún no llegó a ellas. */
+  questions?: number;
   tool(run: R, id: string): string;
   product(run: R, id: string): string;
 }
 
 /** Básico: cada ejercicio con sus pasos y su pregunta. */
 async function seriesReport<Id extends string, R extends Run>(
-  series: Series<Id, R>, { title, many, items, tool, product }: SeriesPage<R>, student: string, date: Date, logo?: Uint8Array,
+  series: Series<Id, R>, { title, many, items, questions = 1, tool, product }: SeriesPage<R>, student: string, date: Date, logo?: Uint8Array,
 ): Promise<Uint8Array> {
   const sheet = await Sheet.create(title, logo);
   opening(sheet, series, student, date, `terminó ${series.done} de ${items.length} ${many}`);
@@ -104,7 +106,7 @@ async function seriesReport<Id extends string, R extends Run>(
   const mistakes = sum((run) => run.wrong.length + run.misstored.length);
   sheet.figures([
     [`${sum((run) => rows(run).filter((row) => row.done && !row.misses).length)} de ${items.reduce((n, e) => n + e.steps, 0)}`, 'pasos al primer intento'],
-    [`${sum((run) => run.rightCalculations)} de ${items.length}`, 'preguntas al primer intento'],
+    [`${sum((run) => run.rightCalculations)} de ${items.reduce((n, { id }) => n + (series.runs.get(id as Id)?.calculations.length || questions), 0)}`, 'preguntas al primer intento'],
     [String(mistakes), mistakes === 1 ? 'elección equivocada' : 'elecciones equivocadas'],
   ]);
   for (const { id, name } of items) {
@@ -134,6 +136,7 @@ const basicsReport = (basics: Basics, ...rest: [string, Date, Uint8Array?]) => s
 const precipitationsReport = (series: Precipitations, ...rest: [string, Date, Uint8Array?]) => seriesReport(series, {
   title: 'Precipitación',
   many: 'reacciones',
+  questions: 2,
   items: REACTIONS.map(({ id, name, solid }) => ({ id, name: `${name}: ${solid}`, steps: 4 })),
   tool: (_, id) => instrumentName(id as InstrumentId),
   product: (run, id) => run.productName(id as OutcomeId),
@@ -142,6 +145,7 @@ const precipitationsReport = (series: Precipitations, ...rest: [string, Date, Ui
 const gasesReport = (series: Gases, ...rest: [string, Date, Uint8Array?]) => seriesReport(series, {
   title: 'Obtención de gases',
   many: 'reacciones',
+  questions: 2,
   items: GASES.map(({ id, name, gas }) => ({ id, name: `${name}: ${gas}`, steps: 5 })),
   tool: (_, id) => gasToolName(id as Parameters<typeof gasToolName>[0]),
   product: (run, id) => run.productName(id as 'gas'),
@@ -168,7 +172,7 @@ async function routineReport<T extends string, P extends string>(
     : `hizo ${plural(used.length, 'operación', 'operaciones')}, sin completar el experimento`);
   sheet.figures([
     [yielded === null ? 'Sin pesar' : portion(yielded), 'rendimiento'],
-    [`${run.rightCalculations} de 3`, 'cálculos correctos'],
+    [run.calculations.length ? `${run.rightCalculations} de ${run.calculations.length}` : 'Sin hacer', 'cálculos correctos'],
     [String(slips.length), slips.length === 1 ? 'error de procedimiento' : 'errores de procedimiento'],
   ]);
   sheet.gap(8);
@@ -201,10 +205,11 @@ const precipitationReport = (run: Precipitation, ...rest: [string, Date, Uint8Ar
   yielded: run.yielded,
   measures: [
     ...run.reaction.reagents.map((id) => ({
-      name: `${REAGENTS[id].formula} 0,5 M`, value: `${number(run.ml(id), 1)} mL`, bad: id === 'yoduro' && run.slips.includes('volumen'),
+      name: `${REAGENTS[id].formula} 0,5 M`, value: `${number(run.ml(id), 1)} mL = ${mmol(run.ml(id) * REAGENTS[id].molar)}`,
     })),
+    { name: 'Comparación', value: summary(...run.reactants) },
     { name: 'PbI₂ obtenido, seco', value: grams(run.massG ?? 0) },
-    { name: 'PbI₂ máximo con 15 mL de KI', value: grams(run.theoreticalG) },
+    { name: 'PbI₂ máximo con esas cantidades', value: grams(run.theoreticalG) },
   ],
   tool: instrumentName,
   slips: run.slips.map((id) => SLIPS[id].text),
@@ -214,16 +219,16 @@ const gasReport = (run: GasRun, ...rest: [string, Date, Uint8Array?]) => {
   const mass = (n: number | null) => (n === null ? 'Sin pesar' : `${number(n, 3)} g`);
   return routineReport(run, {
     title: 'Gases y rendimiento',
-    equation: '2 KClO₃ → 2 KCl + 3 O₂, con MnO₂',
+    equation: run.equation,
     yielded: run.yielded,
     measures: [
-      { name: 'KClO₃', value: mass(run.part('clorato')) },
-      { name: 'MnO₂, catalizador', value: mass(run.part('manganeso') * 0.1), bad: run.slips.includes('catalizador') },
+      { name: 'KClO₃', value: mass(run.amount('clorato')) },
+      { name: 'MnO₂, catalizador', value: mass(run.amount('manganeso')), bad: run.slips.includes('catalizador') },
       { name: 'Tubo vacío', value: mass(run.emptyG) },
       { name: 'Tubo con los sólidos', value: mass(run.beforeG) },
       { name: 'Tubo con el residuo', value: mass(run.afterG), bad: run.slips.includes('caliente') || run.slips.includes('succion') },
       { name: 'O₂ desprendido', value: mass(run.oxygenG) },
-      { name: 'O₂ máximo con 1,00 g de KClO₃', value: mass(run.theoreticalG) },
+      { name: 'O₂ máximo con ese KClO₃', value: mass(run.theoreticalG) },
     ],
     tool: gasToolName,
     slips: run.slips.map((id) => GAS_SLIPS[id].text),

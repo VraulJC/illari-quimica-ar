@@ -10,6 +10,14 @@ export interface Calculation { question: string; data: string; method: string; o
 /** Avance de una acción, para la barra. `mark` señala el punto suficiente si la barra sigue más allá. */
 export interface Gauge { text: string; value: number; mark?: number; state: 'curso' | 'listo' | 'exceso' }
 
+/** Lo que muestra la ayuda: la reacción de este momento, o que no hay ninguna. */
+export interface Chemistry {
+  now: boolean;
+  /** Ecuación de lo que ocurre, o de lo que ya ocurrió. */
+  equation?: string;
+  note: string;
+}
+
 /** Lo común a las prácticas sobre la mesa: se trabaja, se guardan los productos y se responden cálculos. */
 export abstract class Practice {
   phase: 'practica' | 'calculo' | 'completo' = 'practica';
@@ -22,6 +30,8 @@ export abstract class Practice {
   private finishedAt: number | null = null;
 
   constructor(readonly mode: Mode) {}
+
+  abstract get chemistry(): Chemistry;
 
   get calculation(): Calculation | null { return this.phase === 'calculo' ? this.calculations.find((c) => !c.done)! : null; }
 
@@ -60,6 +70,71 @@ export interface Question {
   method: string;
   /** La primera es la correcta; las demás llevan su explicación. */
   options: [string, string?][];
+}
+
+// ---------- Reactivo limitante ----------
+
+export interface Reactant { formula: string; mmol: number; coefficient: number }
+export const mmol = (n: number) => `${String(round2(n)).replace('.', ',')}\u00a0mmol`;
+
+/** Qué reactivo se acaba y cuánto sobra del otro. Sin limitante, están en proporción exacta. */
+export function balance(a: Reactant, b: Reactant): { extent: number; limiting: Reactant | null; excess: Reactant | null; left: number } {
+  const [x, y] = [a.mmol / a.coefficient, b.mmol / b.coefficient];
+  if (Math.abs(x - y) < 0.005) return { extent: x, limiting: null, excess: null, left: 0 };
+  const [limiting, excess] = x < y ? [a, b] : [b, a];
+  const extent = Math.min(x, y);
+  return { extent, limiting, excess, left: excess.mmol - extent * excess.coefficient };
+}
+
+const proportion = (a: Reactant, b: Reactant) => {
+  if (a.coefficient === b.coefficient) return 'Reaccionan 1 a 1.';
+  const [one, more] = a.coefficient < b.coefficient ? [a, b] : [b, a];
+  return `Cada ${one.formula} usa ${more.coefficient} ${more.formula}.`;
+};
+
+export function limitingQuestion(a: Reactant, b: Reactant, observed?: string): Question {
+  const { limiting, excess, left } = balance(a, b);
+  const question = '¿Cuál fue el reactivo limitante?';
+  const data = observed ?? `Había ${mmol(a.mmol)} de ${a.formula} y ${mmol(b.mmol)} de ${b.formula}. ${proportion(a, b)}`;
+  if (!limiting || !excess) {
+    const both = 'Ninguno se acabó antes: los dos se gastaron por completo.';
+    return { question, data, method: 'Las cantidades estaban en la proporción exacta de la ecuación', options: [['Ninguno'], [a.formula, both], [b.formula, both]] };
+  }
+  const needed = (excess.mmol / excess.coefficient) * limiting.coefficient;
+  return {
+    question, data,
+    method: `Para ${mmol(excess.mmol)} de ${excess.formula} hacían falta ${mmol(needed)} de ${limiting.formula}, y solo había ${mmol(limiting.mmol)}`,
+    options: [
+      [limiting.formula],
+      [excess.formula, `De ese sobró: ${mmol(left)}. El limitante es el que se acaba primero.`],
+      ['Ninguno', `Sobró ${excess.formula}: las cantidades no estaban en la proporción de la ecuación.`],
+    ],
+  };
+}
+
+/** Cuánto quedó del reactivo en exceso; null si no sobró nada. */
+export function excessQuestion(a: Reactant, b: Reactant): Question | null {
+  const { extent, limiting, excess, left } = balance(a, b);
+  if (!limiting || !excess) return null;
+  const used = extent * excess.coefficient;
+  return {
+    question: `¿Cuánto ${excess.formula} sobró?`,
+    data: `Había ${mmol(a.mmol)} de ${a.formula} y ${mmol(b.mmol)} de ${b.formula}. ${proportion(a, b)}`,
+    method: `${mmol(excess.mmol)} − ${mmol(used)} que reaccionaron = ${mmol(left)}`,
+    options: [
+      [mmol(left)],
+      [mmol(Math.abs(excess.mmol - limiting.mmol)), 'No basta con restar: primero calcula cuánto reaccionó, con los coeficientes.'],
+      [mmol(used), 'Eso es lo que reaccionó, no lo que sobró.'],
+      [mmol(excess.mmol), 'Eso es todo lo que había al empezar.'],
+      [mmol(excess.mmol + limiting.mmol), 'Se resta lo que reaccionó, no se suma.'],
+    ],
+  };
+}
+
+/** Qué se acabó y qué sobró, en una frase. */
+export function summary(a: Reactant, b: Reactant): string {
+  const { limiting, excess, left } = balance(a, b);
+  return limiting && excess ? `Limitante: ${limiting.formula}. En exceso: ${excess.formula}, sobraron ${mmol(left)}.` : 'Estaban en proporción exacta: no sobró nada.';
 }
 
 /** Práctica en la que se usan cosas del estante y se guardan los productos en otro. */

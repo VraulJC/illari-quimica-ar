@@ -1,12 +1,12 @@
 import type { Gases } from './basics';
 import { GAS_SLIPS, GASES, type GasRun, isSubstance, SUBSTANCES } from './gas';
-import { percent } from './practice';
+import { percent, summary } from './practice';
 import { type Context, howToUse, list, type Talk, talkRoutine, talkSeries } from './talk';
 
 function working(run: GasRun): Omit<Talk, 'actions'> | null {
   const { active, reaction } = run;
   if (!active) return null;
-  if (isSubstance(active)) return { title: `Agregando ${SUBSTANCES[active].formula}`, body: 'Mantén el frasco sobre el tubo hasta completar la barra.' };
+  if (isSubstance(active)) return { title: `Agregando ${SUBSTANCES[active].formula}`, body: 'Tú decides cuánto: retira el frasco cuando quieras.' };
   switch (active) {
     case 'bagueta': return { title: 'Mezcla los sólidos', body: 'Mueve la bagueta de lado a lado dentro del tubo.' };
     case 'balanza': return { title: 'Pesando el tubo', body: 'Mantén la balanza ahí hasta que termine.' };
@@ -22,7 +22,7 @@ export const talkGas = (run: GasRun, context: Context): Talk => talkRoutine(run,
   working: working(run),
   start: {
     title: 'Obtén O₂ del KClO₃ y calcula el rendimiento',
-    body: `El O₂ sale del tubo, así que se mide por la masa que falta. ${howToUse(context.useHands)}`,
+    body: `Tú decides cuánto KClO₃ usar. El O₂ sale del tubo, así que se mide por la masa que falta. ${howToUse(context.useHands)}`,
   },
   help: run.step === 2 ? 'Toma el tapón de la mesa y ponlo en el tubo.' : run.step === 3 ? 'Acerca la astilla encendida al tubo.' : run.step ? '' : howToUse(context.useHands),
   result: () => (run.slips.length
@@ -36,5 +36,5 @@ export const talkGases = (series: Gases, context: Context): Talk => talkSeries(s
   many: 'reacciones',
   next: 'En avanzado medirás cuánto oxígeno sale del KClO₃ al calentarlo.',
   during: talkGas,
-  result: ({ reaction }) => ({ title: `Obtuviste ${reaction!.name.toLowerCase()}, ${reaction!.gas}`, body: reaction!.idea, numbers: reaction!.equation }),
+  result: ({ reaction, reactants }) => ({ title: `Obtuviste ${reaction!.name.toLowerCase()}, ${reaction!.gas}`, body: reactants ? `${reaction!.idea} ${summary(...reactants)}` : reaction!.idea, numbers: reaction!.equation }),
 }, context);

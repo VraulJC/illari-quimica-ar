@@ -12,16 +12,18 @@ export interface Substance {
   opacity: number;
   plastic?: boolean;
   fact: string;
+  /** Lo que ocurre al estar en agua. */
+  reaction: string;
 }
 
 /** Valores de pH típicos: los reales varían según la marca y la concentración. */
 export const SUBSTANCES: Substance[] = [
-  { id: 'limon', name: 'jugo de limón', label: 'Limón', detail: 'Jugo colado', pH: 2.3, color: [226, 214, 128], opacity: 0.72, fact: 'Su sabor agrio viene del ácido cítrico.' },
-  { id: 'bicarbonato', name: 'agua con bicarbonato', label: 'Bicarbonato', detail: 'Solución 1 %', pH: 8.3, color: [214, 224, 230], opacity: 0.3, fact: 'Es una base suave. Al reaccionar con un ácido libera CO₂, el gas que esponja la masa al hornear.' },
-  { id: 'agua', name: 'agua pura', label: 'Agua', detail: 'Destilada', pH: 7, color: [196, 218, 230], opacity: 0.2, fact: 'A 25 °C tiene la misma concentración de H⁺ que de OH⁻.' },
-  { id: 'soda', name: 'soda cáustica', label: 'Soda cáustica', detail: 'NaOH 0,1 mol/L', pH: 13, color: [200, 214, 224], opacity: 0.24, plastic: true, fact: 'Es NaOH, una base fuerte. Ataca el vidrio y se guarda en plástico. Concentrada quema la piel: exige guantes y lentes.' },
-  { id: 'vinagre', name: 'vinagre', label: 'Vinagre', detail: 'Blanco, comercial', pH: 2.9, color: [222, 196, 140], opacity: 0.4, fact: 'El ácido acético es débil: solo una pequeña parte de sus moléculas libera H⁺.' },
-  { id: 'jabon', name: 'agua jabonosa', label: 'Jabón', detail: 'Solución diluida', pH: 10, color: [222, 226, 226], opacity: 0.55, fact: 'La sensación resbalosa del jabón es característica de las bases.' },
+  { id: 'limon', name: 'jugo de limón', label: 'Limón', detail: 'Jugo colado', pH: 2.3, color: [226, 214, 128], opacity: 0.72, fact: 'Su sabor agrio viene del ácido cítrico.', reaction: 'C₆H₈O₇ ⇌ H⁺ + C₆H₇O₇⁻' },
+  { id: 'bicarbonato', name: 'agua con bicarbonato', label: 'Bicarbonato', detail: 'Solución 1 %', pH: 8.3, color: [214, 224, 230], opacity: 0.3, fact: 'Es una base suave. Al reaccionar con un ácido libera CO₂, el gas que esponja la masa al hornear.', reaction: 'HCO₃⁻ + H₂O ⇌ H₂CO₃ + OH⁻' },
+  { id: 'agua', name: 'agua pura', label: 'Agua', detail: 'Destilada', pH: 7, color: [196, 218, 230], opacity: 0.2, fact: 'A 25 °C tiene la misma concentración de H⁺ que de OH⁻.', reaction: '2 H₂O ⇌ H₃O⁺ + OH⁻' },
+  { id: 'soda', name: 'soda cáustica', label: 'Soda cáustica', detail: 'NaOH 0,1 mol/L', pH: 13, color: [200, 214, 224], opacity: 0.24, plastic: true, fact: 'Es NaOH, una base fuerte. Ataca el vidrio y se guarda en plástico. Concentrada quema la piel: exige guantes y lentes.', reaction: 'NaOH → Na⁺ + OH⁻' },
+  { id: 'vinagre', name: 'vinagre', label: 'Vinagre', detail: 'Blanco, comercial', pH: 2.9, color: [222, 196, 140], opacity: 0.4, fact: 'El ácido acético es débil: solo una pequeña parte de sus moléculas libera H⁺.', reaction: 'CH₃COOH ⇌ H⁺ + CH₃COO⁻' },
+  { id: 'jabon', name: 'agua jabonosa', label: 'Jabón', detail: 'Solución diluida', pH: 10, color: [222, 226, 226], opacity: 0.55, fact: 'La sensación resbalosa del jabón es característica de las bases.', reaction: 'RCOO⁻ + H₂O ⇌ RCOOH + OH⁻' },
 ];
 
 export const TARGET_ML = 50;

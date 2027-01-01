@@ -1,6 +1,6 @@
 import type { Precipitations } from './basics';
 import { type InstrumentId, isReagent, type Precipitation, REACTIONS, REAGENTS, SLIPS } from './precipitation';
-import { percent } from './practice';
+import { percent, summary } from './practice';
 import { type Context, howToUse, list, type Talk, talkRoutine, talkSeries } from './talk';
 
 const WORKING: Partial<Record<InstrumentId, [string, string]>> = {
@@ -14,11 +14,11 @@ function working(run: Precipitation): Omit<Talk, 'actions'> | null {
   const { active } = run;
   if (!active) return null;
   if (isReagent(active)) {
-    const { formula, ml } = REAGENTS[active];
+    const { formula } = REAGENTS[active];
     if (run.filtered) return { title: `Agregando gotas de ${formula}`, body: 'Observa si cambia el filtrado de ese tubo.' };
     return {
       title: `Vertiendo ${formula}`,
-      body: run.mode === 'avanzado' ? `El procedimiento pide ${ml} mL. Retira el frasco al llegar.` : 'Mantén el frasco sobre el vaso hasta completar la barra.',
+      body: 'Tú decides cuánto: retira el frasco cuando quieras.',
     };
   }
   if (active === 'estufa' && run.enough) return { title: 'El sólido está seco', body: 'Toma la estufa y devuélvela a su estante.' };
@@ -30,7 +30,7 @@ export const talkPrecipitation = (run: Precipitation, context: Context): Talk =>
   working: working(run),
   start: {
     title: 'Obtén PbI₂ y calcula el rendimiento',
-    body: `Mezcla 15 mL de KI y 15 mL de Pb(NO₃)₂, ambos 0,5 M. Luego averigua cuál era el limitante. ${howToUse(context.useHands)}`,
+    body: `Mezcla KI y Pb(NO₃)₂, ambos 0,5 M, en las cantidades que quieras. Luego averigua cuál se acabó. ${howToUse(context.useHands)}`,
   },
   help: run.step === 2 ? 'Toma el vaso y llévalo sobre el embudo.' : run.step ? '' : howToUse(context.useHands),
   result: () => (run.slips.length
@@ -44,5 +44,5 @@ export const talkPrecipitations = (series: Precipitations, context: Context): Ta
   many: 'reacciones',
   next: 'En avanzado medirás cuánto PbI₂ se obtiene y qué reactivo se acaba primero.',
   during: talkPrecipitation,
-  result: ({ reaction }) => ({ title: `${reaction.name}: obtuviste ${reaction.solid}`, body: reaction.idea, numbers: reaction.equation }),
+  result: ({ reaction, reactants }) => ({ title: `${reaction.name}: obtuviste ${reaction.solid}`, body: `${reaction.idea} ${summary(...reactants)}`, numbers: reaction.equation }),
 }, context);

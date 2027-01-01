@@ -16,6 +16,7 @@ import { Mixture } from './mixture';
 import { talkBasics, talkMixture } from './mixture-talk';
 import { Precipitation } from './precipitation';
 import { talkPrecipitation, talkPrecipitations } from './precipitation-talk';
+import type { Chemistry } from './practice';
 import type { Talk } from './talk';
 import { MATERIALS, type Mode, QUESTION, ROUNDS, Sorting } from './materials';
 
@@ -214,6 +215,7 @@ async function enter(id: ActivityId, withHands: boolean): Promise<void> {
   lab = null;
   level = new Level1();
   restart();
+  helping = false;
   $('lab').dataset.activity = id;
   notice = '';
   useHands = false;
@@ -605,6 +607,32 @@ function talk(): Talk {
   };
 }
 
+/** La reacción de este momento, o que no hay ninguna. */
+function chemistry(): Chemistry & { title?: string } {
+  const bench = onBench();
+  if (bench && mode === 'basico' && bench.series.choosing) return { now: false, note: 'Todavía no has elegido qué hacer.' };
+  if (bench) return experiment().chemistry;
+  if (activity === 'materiales') return { now: false, note: 'Ordenar materiales no cambia ninguna sustancia.' };
+  const { current, phase } = level;
+  if (!current) return { now: false, note: 'El vaso está vacío.' };
+  // La reacción diría si es ácido o base antes de predecirlo.
+  if (phase === 'verter' || phase === 'predecir') return { now: false, title: 'Primero haz tu predicción', note: 'Después verás aquí la reacción.' };
+  return { now: true, equation: current.reaction, note: current.id === 'jabon' ? 'Ocurre en el agua. R es la cadena larga del jabón.' : 'Ocurre en el agua. Más H⁺ la hace ácida y más OH⁻, básica.' };
+}
+
+let helping = false;
+function renderHelp(): void {
+  $('help').setAttribute('aria-expanded', String(helping));
+  $('reaction').hidden = !helping;
+  if (!helping) return;
+  const { now, equation, note, title } = chemistry();
+  const parts = [el('h2', title ?? (now ? 'Reacción química' : 'No hay reacción'))];
+  if (now && equation) parts.push(el('p', equation, 'equation'));
+  parts.push(el('p', note));
+  if (!now && equation) parts.push(el('p', 'Lo que ya ocurrió:'), el('p', equation, 'equation'));
+  $('reaction').replaceChildren(...parts);
+}
+
 function renderPanel(): void {
   shownProgress = progress();
   const { title, body, numbers, actions = [] } = talk();
@@ -614,6 +642,7 @@ function renderPanel(): void {
   $('actions').replaceChildren(...actions);
   renderScale();
   renderGauge();
+  renderHelp();
   layout();
 }
 
@@ -681,6 +710,7 @@ $('who-form').onsubmit = (e) => {
   if (pending) void enter(pending.id, pending.withHands);
 };
 $('exit').onclick = exit;
+$('help').onclick = () => { helping = !helping; renderHelp(); };
 $('flip').onclick = () => void startCamera(tracker?.facing === 'user' ? 'environment' : 'user');
 addEventListener('resize', layout);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) void keepAwake(); });

@@ -6,7 +6,7 @@ App web para Android que enseña química básica. El laboratorio 3D aparece sob
 
 1. **Materiales de laboratorio**: listo. Se ordenan 12 materiales llevándolos a su nombre. En básico se corrige en el momento; en avanzado los errores quedan puestos hasta entregar. Se pide un nombre o pseudónimo al empezar y al final se envía o descarga un reporte en PDF con los aciertos y errores. Se puede finalizar antes de completarla.
 2. **Separación de mezclas**: listo. En básico son tres separaciones cortas: arena y sal, agua salada, caliza y arena. En avanzado se separa una mezcla de sal, caliza y arena, y los errores alteran las masas. Se vierte, agita y calienta a mano, y los productos se guardan en un estante.
-3. **Precipitación y reactivo limitante**: listo. En básico son tres reacciones cortas: PbI₂ amarillo, Cu(OH)₂ azul y CaCO₃ blanco. En avanzado se obtiene PbI₂, se filtra, se lava, se seca, se prueba qué reactivo sobró y se calcula el rendimiento.
+3. **Precipitación y reactivo limitante**: listo. En básico son tres reacciones cortas: PbI₂ amarillo, Cu(OH)₂ azul y CaCO₃ blanco. En avanzado se obtiene PbI₂, se filtra, se lava, se seca, se prueba qué reactivo sobró y se calcula el rendimiento. Cada estudiante decide cuánto vierte, y de esas cantidades salen el limitante y el exceso.
 4. **Gases y rendimiento**: listo. En básico se producen O₂, CO₂ y H₂, y cada uno se reconoce con una astilla encendida. En avanzado se calienta KClO₃ con MnO₂ y se calcula el rendimiento por la masa que pierde el tubo.
 5. **Ácidos y bases** (secundaria, básico): listo.
 6. **Concentraciones** (secundaria, avanzado): pendiente.

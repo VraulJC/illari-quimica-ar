@@ -6,7 +6,7 @@ import { Basics, Gases, Precipitations } from '../src/basics';
 import { COOL_S, GASES, GasRun, type GasToolId } from '../src/gas';
 import { DROPS as TUBE_DROPS, type InstrumentId, Precipitation, REACTIONS } from '../src/precipitation';
 import { EXERCISES, HEAT_S, Mixture, percent, type ToolId } from '../src/mixture';
-import { grams } from '../src/practice';
+import { excessQuestion, grams, limitingQuestion } from '../src/practice';
 import { buildReport, reportName } from '../src/report';
 import { formatDuration } from '../src/sheet';
 import { MATERIALS, QUESTION, ROUNDS, Sorting } from '../src/materials';
@@ -386,11 +386,12 @@ describe('separación de una mezcla', () => {
 });
 
 describe('precipitación', () => {
+  const AMOUNTS: Partial<Record<InstrumentId, number>> = { yoduro: 15, plomo: 15, cobre: 10, soda: 15, calcio: 10, carbonato: 20 };
   const run = (p: Precipitation, tools: InstrumentId[]) => {
     for (const tool of tools) {
       expect(p.begin(tool)).toBe(true);
-      // En avanzado se deja de verter a mano.
-      for (let i = 0; i < 400 && p.active && !p.enough; i++) p.tick(0.05, 1);
+      const ml = AMOUNTS[tool] ?? 99;
+      for (let i = 0; i < 4000 && p.active && !p.enough && (p.filtered || p.ml(tool as 'plomo') < ml); i++) p.tick(0.005, 0.1);
       p.end();
       expect(p.active).toBeNull();
     }
@@ -413,11 +414,11 @@ describe('precipitación', () => {
         const p = new Precipitation(id);
         expect(p.canGrab('vaso')).toBe(false);
         run(p, [order[0]]);
-        expect([p.formed, p.begin(order[0])]).toEqual([0, false]);
+        expect([p.mixed, p.begin(order[0])]).toEqual([false, false]);
         run(p, [order[1], 'vaso']);
-        expect([p.formed, p.filtered]).toEqual([1, true]);
+        expect([p.mixed, p.filtered]).toEqual([true, true]);
         answer(store(p));
-        expect([p.complete, p.rightCalculations, p.calculations[0].options.length]).toEqual([true, 1, 3]);
+        expect([p.complete, p.rightCalculations, p.calculations[0].options.length]).toEqual([true, 2, 3]);
       }
     }
   });
@@ -451,34 +452,72 @@ describe('precipitación', () => {
     expect([calm.slips, calm.massG! < good]).toEqual([['agitar'], true]);
     const dirty = at(GOOD.filter((t) => t !== 'piceta'));
     expect([dirty.slips, dirty.massG! > good]).toEqual([['lavar'], true]);
-    const extra = at(GOOD.slice(1), (p) => { p.begin('yoduro'); p.tick(6); p.end(); });
-    expect([extra.slips, extra.massG! > good]).toEqual([['volumen'], true]);
   });
-  it('en avanzado, quedarse un poco corto no bloquea el otro reactivo', () => {
-    const p = new Precipitation(null, () => 0.5);
-    const pour = (tool: InstrumentId, until: number) => {
+  it('las cantidades vertidas deciden cuál es el limitante y cuánto sobra', () => {
+    const pour = (p: Precipitation, tool: InstrumentId, until: number) => {
       expect(p.begin(tool)).toBe(true);
-      while (p.ml(tool as 'plomo') < until) p.tick(0.02);
+      while (p.active && p.ml(tool as 'plomo') < until) p.tick(0.002);
       p.end();
+      expect(p.ml(tool as 'plomo')).toBe(until);
     };
-    pour('yoduro', 13);
-    pour('plomo', 14.5);
-    expect([p.formed, p.unfinished]).toEqual([1, false]);
-    // Aún se puede completar.
-    pour('yoduro', 15);
-    expect([p.used.at(-1)!.startsWith('KI hasta 15,'), p.begin('yoduro')]).toEqual([true, false]);
-    const short = new Precipitation(null, () => 0.5);
-    short.begin('yoduro');
-    while (short.ml('yoduro') < 12.5) short.tick(0.02);
-    short.end();
-    run(short, GOOD.slice(1));
-    expect([short.slips, short.ready]).toEqual([['volumen'], true]);
+    const cases: [number, number, string, string | null, boolean, boolean][] = [
+      // KI, Pb(NO₃)₂, limitante, sobra, tubo con KI amarillo, tubo con Pb amarillo
+      [10, 20, 'KI', '7,5\u00a0mmol', true, false],
+      [24, 6, 'Pb(NO₃)₂', '6\u00a0mmol', false, true],
+      [20, 10, 'Ninguno', null, false, false],
+    ];
+    for (const [ki, pb, limiting, left, byKi, byPb] of cases) {
+      const p = new Precipitation(null, () => 0.5);
+      pour(p, 'yoduro', ki);
+      pour(p, 'plomo', pb);
+      run(p, ['bagueta', 'vaso', 'piceta', 'estufa', 'yoduro', 'plomo']);
+      expect([p.turns('yoduro'), p.turns('plomo')]).toEqual([byKi, byPb]);
+      store(p);
+      const right = p.calculations.map((c) => c.options.find((o) => o.correct)!.text);
+      expect(right.slice(0, left ? 2 : 1)).toEqual(left ? [limiting, left] : [limiting]);
+      expect(p.calculations.length).toBe(left ? 4 : 3);
+      for (const c of p.calculations) expect([c.question, new Set(c.options.map((o) => o.text)).size]).toEqual([c.question, 3]);
+      expect(p.yielded!).toBeGreaterThan(0.9);
+      expect(p.yielded!).toBeLessThan(1);
+    }
+    // En avanzado se puede volver a verter antes de filtrar.
+    const p = new Precipitation();
+    pour(p, 'yoduro', 8);
+    pour(p, 'plomo', 8);
+    pour(p, 'yoduro', 12);
+    expect(p.used.at(-1)).toBe('KI hasta 12,0 mL');
+  });
+  it('toda combinación de volúmenes da tres opciones distintas', () => {
+    for (let a = 3; a <= 25; a += 0.5) for (let b = 3; b <= 25; b += 0.5) for (const k of [1, 2]) {
+      const [x, y] = [{ formula: 'A', mmol: a * 0.5, coefficient: 1 }, { formula: 'B', mmol: b * 0.5, coefficient: k }];
+      for (const q of [limitingQuestion(x, y), excessQuestion(x, y)]) if (q) expect(new Set(q.options.map(([t]) => t)).size).toBeGreaterThanOrEqual(3);
+    }
+  });
+  it('la ayuda muestra la reacción solo cuando ocurre', () => {
+    const p = new Precipitation();
+    expect(p.chemistry.now).toBe(false);
+    run(p, ['yoduro']);
+    expect([p.chemistry.now, p.chemistry.equation]).toEqual([false, undefined]);
+    run(p, ['plomo']);
+    expect([p.chemistry.now, p.chemistry.equation]).toEqual([true, REACTIONS[0].equation]);
+    run(p, ['vaso']);
+    expect([p.chemistry.now, p.chemistry.equation]).toEqual([false, REACTIONS[0].equation]);
+    const g = new GasRun('hidrogeno');
+    g.begin('zinc'); g.tick(1); g.end();
+    expect(g.chemistry.now).toBe(false);
+    g.begin('acido'); g.tick(1); g.end();
+    expect([g.chemistry.now, g.chemistry.equation]).toEqual([true, GASES[2].equation]);
+    const m = new Mixture();
+    m.begin('piceta'); m.tick(9);
+    expect(m.chemistry.now).toBe(false);
+    m.begin('acido'); m.tick(9);
+    expect(m.chemistry.now).toBe(true);
   });
   it('en avanzado exige completar lo que quedó a medias y rechaza lo que no sirve', () => {
     const p = new Precipitation();
     expect(['vaso', 'bagueta', 'piceta', 'estufa'].map((t) => p.begin(t as InstrumentId))).toEqual([false, false, false, false]);
     p.begin('yoduro');
-    p.tick(1);
+    p.tick(0.3);
     p.end();
     const before = p.wrong.length;
     expect([p.begin('plomo'), p.unfinished, p.wrong.length, p.reveal]).toEqual([false, true, before, 'yoduro']);
@@ -501,11 +540,13 @@ describe('precipitación', () => {
 });
 
 describe('gases', () => {
+  const AMOUNTS: Partial<Record<GasToolId, number>> = { clorato: 1, manganeso: 0.1 };
   const run = (g: GasRun, tools: GasToolId[]) => {
     for (const tool of tools) {
       const started = g.begin(tool);
       expect(started).toBe(tool !== 'manguera');
-      for (let i = 0; i < 600 && g.active && !g.enough; i++) g.tick(0.05, 1);
+      const most = AMOUNTS[tool] ?? 99;
+      for (let i = 0; i < 6000 && g.active && !g.enough && g.amount(tool as 'zinc') < most; i++) g.tick(0.005, 0.1);
       g.end();
     }
     return g;
@@ -538,7 +579,7 @@ describe('gases', () => {
         run(g, ['astilla']);
         expect([g.message, g.ready, g.canGrab('manguera')]).toEqual([test, true, false]);
         close(g);
-        expect([g.complete, g.rightCalculations, g.calculations[0].options.length]).toEqual([true, 1, 3]);
+        expect([g.complete, g.rightCalculations, g.calculations[0].options.length]).toEqual([true, 2, 3]);
       }
     }
   });
@@ -572,6 +613,15 @@ describe('gases', () => {
     for (const [slip, g] of cases) expect([slip, g.slips, g.yielded! < good]).toEqual([slip, [slip], true]);
     const hot = run(heat(run(fixed(), SETUP)), ['balanza']);
     expect([hot.slips, hot.yielded! > good]).toEqual([['caliente'], true]);
+  });
+  it('la cantidad de KClO₃ cambia el máximo, no el rendimiento', () => {
+    const g = new GasRun(null, () => 0.5);
+    g.begin('clorato');
+    while (g.active) g.tick(0.01);
+    expect(g.amount('clorato')).toBe(2);
+    run(cool(heat(run(g, SETUP.slice(1)))), ['balanza']);
+    expect([g.theoreticalG, g.slips]).toEqual([0.784, []]);
+    expect(g.yielded!).toBeGreaterThan(0.93);
   });
   it('en avanzado no deja seguir sin lo que después no se puede recuperar', () => {
     const g = new GasRun();

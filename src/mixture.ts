@@ -1,5 +1,5 @@
 import { shuffle } from './materials';
-import { type Calculation, type Gauge, grams, number, Practice, round2 } from './practice';
+import { type Calculation, type Chemistry, type Gauge, grams, number, Practice, round2 } from './practice';
 
 export type ToolId = 'piceta' | 'acido' | 'bagueta' | 'embudo' | 'mechero' | 'estufa';
 export const TOOLS: { id: ToolId; name: string; called: string }[] = [
@@ -241,6 +241,21 @@ export class Mixture extends Practice {
       case 'mechero': return this.saltG === null ? null : 'La cápsula ya está seca.';
       default: return null;
     }
+  }
+
+  get chemistry(): Chemistry {
+    const { active, used } = this;
+    const acid = this.acidMl > 0 || this.paperAcidMl > 0;
+    const equation = acid && this.sample.caliza > 0 ? 'CaCO₃ + 2 HCl → CaCl₂ + H₂O + CO₂' : undefined;
+    if (equation && (active === 'acido' || ((!active || active === 'bagueta') && used.at(-1) === 'acido'))) {
+      return { now: true, equation, note: 'La caliza reacciona con el ácido y suelta burbujas de CO₂.' };
+    }
+    const note = active === 'mechero' ? 'El agua se evapora: cambia de estado, pero sigue siendo agua.'
+      : active === 'estufa' ? 'Secar solo quita el agua.'
+      : active === 'embudo' ? 'Filtrar separa el sólido del líquido, sin formar sustancias nuevas.'
+      : this.waterMl > 0 && this.sample.sal > 0 ? 'La sal se disuelve en el agua, pero sigue siendo sal.'
+      : 'Las sustancias están juntas, pero ninguna cambia.';
+    return { now: false, equation, note };
   }
 
   /** Avanza la acción en curso. `motion` es cuánto se movió la bagueta. */
