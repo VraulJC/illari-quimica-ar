@@ -310,7 +310,7 @@ export function buildEquipment(id: string, size: number): Equipment {
 }
 
 /** Placa con el nombre, para el borde del estante. */
-export function buildPlate(name: string, width: number, height: number): THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> {
+export function buildPlate(name: string, width: number, height: number, most = 100): THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> {
   const k = 400;
   const map = paint(width * k, height * k, (ctx) => {
     const w = width * k;
@@ -324,7 +324,7 @@ export function buildPlate(name: string, width: number, height: number): THREE.M
     ctx.textBaseline = 'middle';
     const words = name.split(' ');
     const lines = words.length > 1 ? [words[0], words.slice(1).join(' ')] : words;
-    let size = lines.length > 1 ? 76 : 100;
+    let size = lines.length > 1 ? 76 : most;
     ctx.font = `700 ${size}px ${FONT}`;
     const widest = Math.max(...lines.map((l) => ctx.measureText(l).width));
     size *= Math.min(1, (w - 30) / widest);

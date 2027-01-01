@@ -1,26 +1,7 @@
 import type { Basics } from './basics';
-import { EXERCISES, FAULTS, grams, percent, STORE_GOAL, TOOLS, type Mixture, type ToolId } from './mixture';
-
-/** Lo que dice el panel. */
-export interface Talk {
-  title: string;
-  body: string;
-  numbers?: string;
-  actions?: HTMLButtonElement[];
-}
-
-const list = (names: string[]) => new Intl.ListFormat('es').format(names);
-
-interface Context {
-  useHands: boolean;
-  student: string;
-  /** Botón que ejecuta algo y actualiza el panel. */
-  act(text: string, run: () => void, className?: string): HTMLButtonElement;
-  finishButton(): HTMLButtonElement;
-  /** Enviar, descargar, repetir e inicio. */
-  closing(): HTMLButtonElement[];
-  onComplete(): void;
-}
+import { EXERCISES, FAULTS, percent, STORE_GOAL, TOOLS, type Mixture, type ToolId } from './mixture';
+import { grams } from './practice';
+import { type Context, howToUse, list, type Talk, talkCalculation, talkSeries } from './talk';
 
 const WORKING: Record<ToolId, [string, string]> = {
   piceta: ['Agregando agua destilada', 'Mantén el frasco ahí hasta completar la barra.'],
@@ -31,8 +12,9 @@ const WORKING: Record<ToolId, [string, string]> = {
   estufa: ['Secando a 90 °C', 'Se seca hasta que la masa ya no cambie.'],
 };
 
-export function talkMixture(mix: Mixture, { useHands, student, act, finishButton, closing, onComplete }: Context): Talk {
-  const { mode, phase, active, step, message, refused, calculation, exercise, totalSteps } = mix;
+export function talkMixture(mix: Mixture, context: Context): Talk {
+  const { useHands, student, act, finishButton, closing } = context;
+  const { mode, phase, active, step, message, refused, exercise, totalSteps } = mix;
   const advanced = mode === 'avanzado';
 
   if (phase === 'practica' && active) {
@@ -43,8 +25,7 @@ export function talkMixture(mix: Mixture, { useHands, student, act, finishButton
     return { title, body };
   }
   if (phase === 'practica') {
-    const how = useHands ? 'Toma lo que necesites con la pinza y suéltalo sobre la mesa.' : 'Arrastra lo que necesites del estante a la mesa.';
-    const first = `${exercise?.start ?? 'Hay 3,00 g de sal, caliza y arena. Averigua cuánto hay de cada una.'} ${how}`;
+    const first = `${exercise?.start ?? 'Hay 3,00 g de sal, caliza y arena. Averigua cuánto hay de cada una.'} ${howToUse(useHands)}`;
     const actions = [finishButton()];
     if (mix.weighed) {
       const left = mix.products.filter((p) => !mix.stored.has(p)).map((id) => mix.productName(id).toLowerCase());
@@ -65,22 +46,8 @@ export function talkMixture(mix: Mixture, { useHands, student, act, finishButton
     }
     return { title: `${step + 1} de ${totalSteps}. ${goal}`, body: message || first, actions };
   }
-  if (calculation) {
-    const index = mix.calculations.indexOf(calculation);
-    const feedback = calculation.wrong.at(-1)?.feedback;
-    return {
-      title: calculation.question,
-      body: feedback ?? (advanced ? `Cálculo ${index + 1} de 3. Tienes un solo intento.` : 'Último paso: un cálculo con lo que pesaste.'),
-      numbers: calculation.data,
-      actions: [
-        ...calculation.options.map((option) => act(option.text, () => {
-          mix.answer(option);
-          if (mix.complete) onComplete();
-        }, 'primary')),
-        finishButton(),
-      ],
-    };
-  }
+  const question = talkCalculation(mix, context);
+  if (question) return question;
   if (!mix.complete) {
     const last = mix.used.at(-1);
     return {
@@ -101,39 +68,14 @@ export function talkMixture(mix: Mixture, { useHands, student, act, finishButton
   };
 }
 
-/** El nivel básico: elegir una separación, hacerla y seguir con otra. */
-export function talkBasics(basics: Basics, context: Context): Talk {
-  const { student, act, finishButton, closing, onComplete } = context;
-  const { current, left, done } = basics;
-  const total = EXERCISES.length;
-  if (basics.phase === 'completo') {
-    return {
-      title: basics.complete ? `${student}, hiciste las ${total} separaciones` : `${student}, terminaste ${done} de ${total} separaciones`,
-      body: basics.complete ? 'En avanzado las unirás para separar una mezcla de sal, caliza y arena.' : 'El reporte indica lo que faltó.',
-      actions: closing(),
-    };
-  }
-  if (basics.choosing) {
-    return {
-      title: done ? 'Elige otra separación' : 'Elige una separación',
-      body: done ? `Llevas ${done} de ${total}.` : 'Son cortas e independientes. Hazlas en el orden que quieras.',
-      actions: [
-        ...EXERCISES.filter((e) => left.includes(e.id)).map((e) => act(e.name, () => basics.choose(e.id), 'primary')),
-        finishButton(),
-      ],
-    };
-  }
-  // Terminar una separación no es terminar la práctica.
-  if (!current.complete) return talkMixture(current, { ...context, onComplete: () => {} });
-  const names = { sal: 'sal', caliza: 'caliza', arena: 'arena' };
-  const parts = (Object.keys(names) as (keyof typeof names)[]).filter((key) => current.sample[key]).map((key) => `${names[key]} ${grams(current.sample[key])}`);
-  return {
-    title: `${current.exercise!.name}: separación lista`,
-    body: current.exercise!.idea,
-    numbers: `Había: ${list(parts)}.`,
-    actions: [act(left.length ? 'Elegir otra separación' : 'Terminar', () => {
-      basics.next();
-      if (basics.complete) onComplete();
-    }, 'primary wide')],
-  };
-}
+export const talkBasics = (basics: Basics, context: Context): Talk => talkSeries(basics, {
+  items: EXERCISES,
+  one: 'separación',
+  many: 'separaciones',
+  next: 'En avanzado las unirás para separar una mezcla de sal, caliza y arena.',
+  during: talkMixture,
+  result: ({ exercise, sample }) => {
+    const parts = (['sal', 'caliza', 'arena'] as const).filter((key) => sample[key]).map((key) => `${key} ${grams(sample[key])}`);
+    return { title: `${exercise!.name}: separación lista`, body: exercise!.idea, numbers: `Había: ${list(parts)}.` };
+  },
+}, context);

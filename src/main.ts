@@ -9,9 +9,12 @@ import type { HandTracker } from './hands';
 import type { WebGLRenderer } from 'three';
 import type { Stage } from './stage';
 import { CHALLENGE, hintText, Level1, MAX_HINTS, SUBSTANCES } from './level1';
-import { Basics } from './basics';
+import { Basics, Precipitations } from './basics';
 import { Mixture } from './mixture';
-import { talkBasics, talkMixture, type Talk } from './mixture-talk';
+import { talkBasics, talkMixture } from './mixture-talk';
+import { Precipitation } from './precipitation';
+import { talkPrecipitation, talkPrecipitations } from './precipitation-talk';
+import type { Talk } from './talk';
 import { MATERIALS, type Mode, QUESTION, ROUNDS, Sorting } from './materials';
 
 registerSW({ immediate: true });
@@ -32,15 +35,16 @@ const button = (text: string, onClick: (e: MouseEvent) => void, className = '') 
 
 // ---------- Inicio ----------
 
-type ActivityId = 'materiales' | 'mezcla' | 'acidos';
-const DONE_KEYS: Record<ActivityId, string> = { materiales: 'illari.materiales', mezcla: 'illari.mezcla', acidos: 'illari.nivel1' };
+type ActivityId = 'materiales' | 'mezcla' | 'precipitados' | 'acidos';
+const DONE_KEYS: Record<ActivityId, string> = { materiales: 'illari.materiales', mezcla: 'illari.mezcla', precipitados: 'illari.precipitados', acidos: 'illari.nivel1' };
 const advancedKey = (id: ActivityId) => `${DONE_KEYS[id]}.avanzado`;
 const LEVELS: { title: string; about: string; id?: ActivityId }[] = [
   { id: 'materiales', title: 'Materiales de laboratorio', about: 'Ordena un estante: lleva cada material a su nombre y descubre para qué sirve.' },
   { id: 'mezcla', title: 'Separación de mezclas', about: 'Haz tres separaciones cortas y, en avanzado, separa una mezcla de sal, caliza y arena.' },
+  { id: 'precipitados', title: 'Precipitación y reactivo limitante', about: 'Mezcla dos líquidos, obtén un sólido de color y, en avanzado, calcula el rendimiento.' },
   { id: 'acidos', title: 'Ácidos y bases', about: 'Predice si seis sustancias son ácidas, neutras o básicas y compruébalo con un indicador.' },
   { title: 'Concentraciones', about: 'Prepara soluciones y calcula su molaridad al diluirlas.' },
-  { title: 'Estequiometría', about: 'Encuentra el reactivo limitante y realiza una titulación.' },
+  { title: 'Titulación', about: 'Mide la concentración de un ácido con una base.' },
   { title: 'Equilibrio ácido-base', about: 'Trabaja con Ka, pKa y soluciones amortiguadoras.' },
 ];
 
@@ -73,13 +77,18 @@ let student = '';
 let mode: Mode = 'basico';
 let pending: { id: ActivityId; withHands: boolean } | null = null;
 
+/** Qué cambia entre básico y avanzado. */
+const MODE_TEXT: Record<Exclude<ActivityId, 'acidos'>, [string, string]> = {
+  materiales: ['Si te equivocas, recibes una pista y pruebas otra vez.', 'Sin pistas. Los errores se quedan y los ves al entregar.'],
+  mezcla: ['Tres separaciones cortas, cada una por su cuenta y con pistas.', 'La mezcla completa de sal, caliza y arena, sin pistas.'],
+  precipitados: ['Tres reacciones cortas, cada una por su cuenta y con pistas.', 'El experimento completo con PbI₂, sin pistas y con cálculos.'],
+};
+
 /** Las actividades con reporte piden antes el nombre. */
 function begin(id: ActivityId, withHands: boolean): void {
   if (id === 'acidos') return void enter(id, withHands);
   pending = { id, withHands };
-  const [basic, advanced] = id === 'mezcla'
-    ? ['Tres separaciones cortas, cada una por su cuenta y con pistas.', 'La mezcla completa de sal, caliza y arena, sin pistas.']
-    : ['Si te equivocas, recibes una pista y pruebas otra vez.', 'Sin pistas. Los errores se quedan y los ves al entregar.'];
+  const [basic, advanced] = MODE_TEXT[id];
   $('about-basic').textContent = basic;
   $('about-advanced').textContent = advanced;
   const input = $<HTMLInputElement>('student');
@@ -124,17 +133,26 @@ function setupDemo(): void {
 let activity: ActivityId = 'materiales';
 let level = new Level1();
 let sorting = new Sorting();
-let basics = new Basics();
-let routine = new Mixture();
-/** Separación que está sobre la mesa. */
-const mixture = () => (mode === 'basico' ? basics.current : routine);
+/** Prácticas sobre la mesa: en básico, una serie de ejercicios cortos; en avanzado, la rutina completa. */
+const newBenches = () => ({
+  mezcla: { series: new Basics(), routine: new Mixture() },
+  precipitados: { series: new Precipitations(), routine: new Precipitation() },
+});
+let benches = newBenches();
+const onBench = () => (activity === 'mezcla' || activity === 'precipitados' ? benches[activity] : null);
+/** Lo que está ahora sobre la mesa. */
+const mixture = () => (mode === 'basico' ? benches.mezcla.series.current : benches.mezcla.routine);
+const precipitation = () => (mode === 'basico' ? benches.precipitados.series.current : benches.precipitados.routine);
+const experiment = () => (activity === 'precipitados' ? precipitation() : mixture());
 /** Práctica en curso, de las que tienen dificultad y reporte. */
-const practice = () => (activity !== 'mezcla' ? sorting : mode === 'basico' ? basics : routine);
+function practice() {
+  const bench = onBench();
+  return !bench ? sorting : mode === 'basico' ? bench.series : bench.routine;
+}
 
 function restart(): void {
   sorting = new Sorting(mode);
-  basics = new Basics();
-  routine = new Mixture();
+  benches = newBenches();
   report = null;
   confirming = false;
 }
@@ -172,6 +190,10 @@ async function loadStage(id: ActivityId): Promise<Stage> {
   if (id === 'mezcla') {
     const { MixLab } = await import('./mixlab');
     return (stages[id] ??= new MixLab(renderer, mixture));
+  }
+  if (id === 'precipitados') {
+    const { PrecipLab } = await import('./preciplab');
+    return (stages[id] ??= new PrecipLab(renderer, precipitation));
   }
   const { Storeroom } = await import('./storeroom');
   return (stages[id] ??= new Storeroom(renderer, () => sorting));
@@ -260,6 +282,8 @@ function layout(): void {
 }
 
 function grab(x: number, y: number, roll: number | null): void {
+  // Primero se elige qué ejercicio hacer.
+  if (mode === 'basico' && onBench()?.series.choosing) return;
   const id = lab?.grab(x, y, roll);
   if (!id) return;
   const before = notice;
@@ -277,11 +301,12 @@ function whyNot(id: string): string {
 
 /** Cambia cuando el panel debe decir otra cosa. */
 const progress = (): string => (activity === 'acidos' ? `${level.phase} ${level.current?.id}`
-  : activity === 'mezcla' ? mixtureProgress()
+  : onBench() ? benchProgress()
   : `${sorting.phase} ${sorting.round} ${[...sorting.placed]} ${sorting.totalMisses}`);
-function mixtureProgress(): string {
-  const { phase, active, enough, used, wrong, stored, misstored, message } = mixture();
-  return [phase, active, enough, used.length, wrong.length, [...stored], misstored.length, message, basics.choosing, basics.runs.size].join(' ');
+function benchProgress(): string {
+  const { phase, active, enough, used, wrong, stored, misstored, message } = experiment();
+  const { choosing, runs } = onBench()!.series;
+  return [phase, active, enough, used.length, wrong.length, [...stored], misstored.length, message, choosing, runs.size].join(' ');
 }
 let shownProgress = '';
 
@@ -296,7 +321,7 @@ function loop(now: number): void {
     confirming = false;
     renderPanel();
   }
-  if (activity === 'mezcla') renderGauge();
+  if (onBench()) renderGauge();
   requestAnimationFrame(loop);
 }
 
@@ -484,10 +509,10 @@ async function deliver(event: MouseEvent, how: (file: File) => Promise<void>): P
 
 function talk(): Talk {
   if (activity !== 'acidos' && confirming) return talkConfirm();
-  if (activity === 'mezcla') {
-    const context = { useHands, student, act, finishButton, closing, onComplete: complete };
-    return mode === 'basico' ? talkBasics(basics, context) : talkMixture(routine, context);
-  }
+  const context = { useHands, student, act, finishButton, closing, onComplete: complete };
+  const { mezcla, precipitados } = benches;
+  if (activity === 'mezcla') return mode === 'basico' ? talkBasics(mezcla.series, context) : talkMixture(mezcla.routine, context);
+  if (activity === 'precipitados') return mode === 'basico' ? talkPrecipitations(precipitados.series, context) : talkPrecipitation(precipitados.routine, context);
   if (activity === 'materiales') return talkSorting();
   const { current, phase } = level;
   const count = level.tested.length;
@@ -583,7 +608,7 @@ document.documentElement.style.setProperty(
 
 /** Barra con el avance de lo que se está haciendo sobre la mesa. */
 function renderGauge(): void {
-  const gauge = activity === 'mezcla' ? mixture().gauge : null;
+  const gauge = onBench() ? experiment().gauge : null;
   const bar = $('gauge');
   bar.hidden = !gauge;
   if (!gauge) return;
@@ -646,7 +671,7 @@ addEventListener('resize', layout);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) void keepAwake(); });
 
 if (import.meta.env.DEV) {
-  Object.assign(window, { illari: { level: () => level, sorting: () => sorting, mix: mixture, basics: () => basics, where: (id: string) => lab?.screenPosition(id) } });
+  Object.assign(window, { illari: { level: () => level, sorting: () => sorting, mix: experiment, series: () => onBench()?.series, where: (id: string) => lab?.screenPosition(id) } });
 }
 setupDemo();
 renderHome();

@@ -1,4 +1,5 @@
-import { shuffle, type Mode } from './materials';
+import { shuffle } from './materials';
+import { type Calculation, type Gauge, grams, number, Practice, round2 } from './practice';
 
 export type ToolId = 'piceta' | 'acido' | 'bagueta' | 'embudo' | 'mechero' | 'estufa';
 export const TOOLS: { id: ToolId; name: string; called: string }[] = [
@@ -33,9 +34,6 @@ const STIR_SPEED = 4;
 /** Calor, respecto del necesario para secar, desde el que la sal empieza a saltar de la cápsula. */
 export const OVERHEAT = 1.6;
 
-const round2 = (n: number) => Math.round(n * 100) / 100;
-const number = (n: number, digits: number) => n.toFixed(digits).replace('.', ',').replace('-', '−');
-export const grams = (n: number) => `${number(n, 2)}\u00a0g`;
 export const percent = (n: number) => `${number((n / SAMPLE_G) * 100, 1)}\u00a0%`;
 
 export interface Composition { sal: number; caliza: number; arena: number }
@@ -92,9 +90,6 @@ export const PRODUCTS: { id: ProductId; name: string; hint: string }[] = [
   { id: 'caliza', name: 'Caliza disuelta', hint: 'El líquido del vaso es lo que pasó por el papel después del HCl: lleva CaCl₂.' },
 ];
 
-/** Avance de una acción, para la barra. `mark` señala el punto suficiente si la barra sigue más allá. */
-export interface Gauge { text: string; value: number; mark?: number; state: 'curso' | 'listo' | 'exceso' }
-
 export type FaultId = 'agitar' | 'recalentar' | 'acidoAntes' | 'sinAcido' | 'lavar';
 export const FAULTS: Record<FaultId, { short: string; text: string }> = {
   agitar: { short: 'agitar muy poco', text: 'No se agitó lo suficiente antes de filtrar. Parte de la sal quedó sin disolver y se obtuvo menos sal.' },
@@ -104,12 +99,7 @@ export const FAULTS: Record<FaultId, { short: string; text: string }> = {
   lavar: { short: 'no lavar el sólido', text: 'No se lavó el sólido al final. Quedaron restos disueltos que, al secarse, aumentaron la masa de arena.' },
 };
 
-export interface Choice { text: string; correct: boolean; feedback: string }
-export interface Calculation { question: string; data: string; method: string; options: Choice[]; wrong: Choice[]; done: boolean }
-
-export class Mixture {
-  phase: 'practica' | 'calculo' | 'completo' = 'practica';
-  readonly mode: Mode;
+export class Mixture extends Practice {
   /** La separación corta que se hace en básico; null si es la mezcla completa. */
   readonly exercise: Exercise | null;
   readonly sample: Composition;
@@ -138,21 +128,14 @@ export class Mixture {
   readonly stored = new Map<ProductId, ProductId>();
   /** En básico, lugares equivocados que se intentaron. */
   readonly misstored: { product: ProductId; slot: ProductId }[] = [];
-  /** Lo último que se observó, o por qué no se pudo usar algo. */
-  message = '';
-  refused = false;
   readonly used: ToolId[] = [];
   /** En básico, herramientas equivocadas en cada paso. En avanzado, las que no servían en ese momento. */
   readonly wrong: { step: number; tool: ToolId }[] = [];
-  calculations: Calculation[] = [];
-  complete = false;
-  private readonly startedAt = Date.now();
-  private finishedAt: number | null = null;
 
   /** Sin separación elegida, es la mezcla completa del nivel avanzado. */
   constructor(exercise: ExerciseId | null = null, private readonly random: () => number = Math.random) {
+    super(exercise ? 'basico' : 'avanzado');
     this.exercise = EXERCISES.find((e) => e.id === exercise) ?? null;
-    this.mode = exercise ? 'basico' : 'avanzado';
     const pick = (from: number, step: number, count: number) => round2(from + step * Math.floor(random() * count));
     // Múltiplos de 0,04: la sal de 5 de los 20 mL se pesa exacta con dos decimales.
     const sal = exercise === 'caliza-arena' ? 0 : pick(0.8, 0.04, 11);
@@ -170,6 +153,7 @@ export class Mixture {
   private get steps(): Step[] { return this.exercise?.steps ?? []; }
   /** Pasos de la separación, con el de guardar. */
   get totalSteps(): number { return this.steps.length + 1; }
+  get goals(): string[] { return [...this.steps.map((s) => s.goal), STORE_GOAL]; }
   /** Lo que hay montado sobre la mesa después de filtrar. */
   get hasFunnel(): boolean { return this.station === 'papel' && this.exercise?.id !== 'agua-salada'; }
   get hasCapsule(): boolean { return this.station === 'papel' && (!this.exercise || this.exercise.id === 'agua-salada'); }
@@ -508,32 +492,8 @@ export class Mixture {
     ];
   }
 
-  get calculation(): Calculation | null { return this.phase === 'calculo' ? this.calculations.find((c) => !c.done)! : null; }
-
-  /** En básico se responde hasta acertar; en avanzado hay un solo intento por cálculo. */
-  answer(choice: Choice): void {
-    const current = this.calculation;
-    if (!current) return;
-    if (!choice.correct && !current.wrong.includes(choice)) current.wrong.push(choice);
-    if (!choice.correct && this.mode === 'basico') return;
-    current.done = true;
-    if (this.calculations.every((c) => c.done)) {
-      this.complete = true;
-      this.finish();
-    }
-  }
-
-  /** Cálculos resueltos sin errores. */
-  get rightCalculations(): number { return this.calculations.filter((c) => c.done && !c.wrong.length).length; }
-
-  /** Corta la práctica donde esté. */
-  finish(): void {
-    if (this.phase === 'completo') return;
-    this.phase = 'completo';
+  override finish(): void {
     this.active = null;
-    this.finishedAt = Date.now();
+    super.finish();
   }
-
-  /** Milisegundos desde que empezó hasta que terminó. */
-  get duration(): number { return (this.finishedAt ?? Date.now()) - this.startedAt; }
 }

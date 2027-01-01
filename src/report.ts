@@ -1,13 +1,15 @@
 import { MATERIALS, MODE_NAMES, QUESTION, type Mode, Sorting } from './materials';
-import { FAULTS, grams, percent, Mixture, TOOLS, toolName, type Composition, EXERCISES, STORE_GOAL } from './mixture';
-import { Basics } from './basics';
+import { FAULTS, percent, Mixture, TOOLS, toolName, type Composition, EXERCISES, type ProductId, type ToolId } from './mixture';
+import { grams, number, type Practice as Exercise } from './practice';
+import { Basics, Precipitations, type Series } from './basics';
+import { instrumentName, Precipitation, REACTIONS, REAGENTS, SLIPS, type InstrumentId, type OutcomeId } from './precipitation';
 import { BAD, formatDate, formatDuration, GOOD, GREY, plural, Sheet, type Cell } from './sheet';
 
-type Practice = Sorting | Mixture | Basics;
+type Practice = Sorting | Mixture | Basics | Precipitation | Precipitations;
 
 const BLANK = '______________________________';
 
-function opening(sheet: Sheet, practice: Practice, student: string, date: Date, unfinished: string): void {
+function opening(sheet: Sheet, practice: Pick<Exercise, 'mode' | 'complete' | 'duration'>, student: string, date: Date, unfinished: string): void {
   sheet.facts([
     ['Estudiante', sheet.clean(student) || BLANK],
     ['Fecha', formatDate(date)],
@@ -61,48 +63,129 @@ async function sortingReport(sorting: Sorting, student: string, date: Date, logo
 
 const wrongAt = (mix: Mixture, i: number) => mix.wrong.filter((w) => w.step === i).map((w) => toolName(w.tool)).join(', ');
 
-function calculations(sheet: Sheet, mix: Mixture): void {
+function calculations(sheet: Sheet, mix: Exercise): void {
   for (const c of mix.calculations) {
     const mistakes = c.wrong.length ? ` Respondió mal: ${c.wrong.map((o) => o.text).join(' y ')}.` : '';
     sheet.note(c.question, c.done ? `${c.method}.${mistakes}` : `Sin resolver.${mistakes}`);
   }
 }
 
-/** Básico: cada separación con sus pasos y su cálculo. */
-async function basicsReport(basics: Basics, student: string, date: Date, logo?: Uint8Array): Promise<Uint8Array> {
-  const sheet = await Sheet.create('Separación de mezclas', logo);
-  opening(sheet, basics, student, date, `terminó ${basics.done} de ${EXERCISES.length} separaciones`);
-  const runs = [...basics.runs.values()];
-  const rows = (mix: Mixture) => [
-    ...mix.exercise!.steps.map((step, i) => ({
-      goal: step.goal, misses: mix.wrong.filter((w) => w.step === i).length, done: i < mix.used.length, chosen: wrongAt(mix, i),
-    })),
-    {
-      goal: STORE_GOAL, misses: mix.misstored.length, done: mix.allStored,
-      chosen: [...new Set(mix.misstored.map((m) => mix.productName(m.product).toLowerCase()))].join(', '),
-    },
-  ];
-  const steps = EXERCISES.reduce((sum, e) => sum + e.steps.length + 1, 0);
-  const sum = (count: (mix: Mixture) => number) => runs.reduce((n, mix) => n + count(mix), 0);
-  const mistakes = sum((mix) => mix.wrong.length + mix.misstored.length);
+/** Un ejercicio corto, visto desde el reporte. */
+interface Run extends Exercise {
+  goals: string[];
+  used: unknown[];
+  wrong: { step: number; tool: string }[];
+  misstored: { product: string }[];
+  allStored: boolean;
+}
+interface SeriesPage<R> {
+  title: string;
+  many: string;
+  items: { id: string; name: string; steps: number }[];
+  tool(run: R, id: string): string;
+  product(run: R, id: string): string;
+}
+
+/** Básico: cada ejercicio con sus pasos y su pregunta. */
+async function seriesReport<Id extends string, R extends Run>(
+  series: Series<Id, R>, { title, many, items, tool, product }: SeriesPage<R>, student: string, date: Date, logo?: Uint8Array,
+): Promise<Uint8Array> {
+  const sheet = await Sheet.create(title, logo);
+  opening(sheet, series, student, date, `terminó ${series.done} de ${items.length} ${many}`);
+  const runs = [...series.runs.values()];
+  const rows = (run: R) => run.goals.map((goal, i) => {
+    const storing = i === run.goals.length - 1;
+    const wrong = run.wrong.filter((w) => w.step === i).map((w) => tool(run, w.tool));
+    const chosen = storing ? run.misstored.map((m) => product(run, m.product).toLowerCase()) : wrong;
+    return { goal, misses: chosen.length, done: storing ? run.allStored : i < run.used.length, chosen: [...new Set(chosen)].join(', ') };
+  });
+  const sum = (count: (run: R) => number) => runs.reduce((n, run) => n + count(run), 0);
+  const mistakes = sum((run) => run.wrong.length + run.misstored.length);
   sheet.figures([
-    [`${sum((mix) => rows(mix).filter((row) => row.done && !row.misses).length)} de ${steps}`, 'pasos al primer intento'],
-    [`${sum((mix) => mix.rightCalculations)} de ${EXERCISES.length}`, 'cálculos al primer intento'],
+    [`${sum((run) => rows(run).filter((row) => row.done && !row.misses).length)} de ${items.reduce((n, e) => n + e.steps, 0)}`, 'pasos al primer intento'],
+    [`${sum((run) => run.rightCalculations)} de ${items.length}`, 'preguntas al primer intento'],
     [String(mistakes), mistakes === 1 ? 'elección equivocada' : 'elecciones equivocadas'],
   ]);
-  for (const { id, name } of EXERCISES) {
-    const mix = basics.runs.get(id);
-    sheet.heading(name, 90);
-    if (!mix) { sheet.text('Sin hacer.', { color: GREY }); continue; }
-    sheet.table([265, 92, 150], ['Paso', 'Resultado', 'Eligió por error'], rows(mix).map(({ goal, misses, done, chosen }, i): Cell[] => [
+  for (const { id, name } of items) {
+    const run = series.runs.get(id as Id);
+    // El ejercicio entero va en la misma página.
+    sheet.heading(name, run ? 190 : 90);
+    if (!run) { sheet.text('Sin hacer.', { color: GREY }); continue; }
+    sheet.table([265, 92, 150], ['Paso', 'Resultado', 'Eligió por error'], rows(run).map(({ goal, misses, done, chosen }, i): Cell[] => [
       { text: `${i + 1}. ${goal}` },
       { text: misses ? plural(misses, 'error', 'errores') : done ? 'Acierto' : 'Sin hacer', bold: true, color: misses ? BAD : done ? GOOD : GREY },
       { text: chosen },
     ]));
     sheet.gap(8);
-    calculations(sheet, mix);
+    calculations(sheet, run);
   }
   return sheet.save();
+}
+
+const basicsReport = (basics: Basics, ...rest: [string, Date, Uint8Array?]) => seriesReport(basics, {
+  title: 'Separación de mezclas',
+  many: 'separaciones',
+  items: EXERCISES.map(({ id, name, steps }) => ({ id, name, steps: steps.length + 1 })),
+  tool: (_, id) => toolName(id as ToolId),
+  product: (run, id) => run.productName(id as ProductId),
+}, ...rest);
+
+const precipitationsReport = (series: Precipitations, ...rest: [string, Date, Uint8Array?]) => seriesReport(series, {
+  title: 'Precipitación',
+  many: 'reacciones',
+  items: REACTIONS.map(({ id, name, solid }) => ({ id, name: `${name}: ${solid}`, steps: 4 })),
+  tool: (_, id) => instrumentName(id as InstrumentId),
+  product: (run, id) => run.productName(id as OutcomeId),
+}, ...rest);
+
+/** Avanzado: obtener PbI₂, con su rendimiento. */
+async function precipitationReport(run: Precipitation, student: string, date: Date, logo?: Uint8Array): Promise<Uint8Array> {
+  const sheet = await Sheet.create('Precipitación y reactivo limitante', logo);
+  const { massG, slips, wrong, used } = run;
+  opening(sheet, run, student, date, run.ready ? 'faltó guardar los productos o calcular'
+    : `hizo ${plural(used.length, 'operación', 'operaciones')}, sin completar el experimento`);
+  sheet.figures([
+    [massG === null ? 'Sin pesar' : `${number(run.yielded! * 100, 1)} %`, 'rendimiento'],
+    [`${run.rightCalculations} de 3`, 'cálculos correctos'],
+    [String(slips.length), slips.length === 1 ? 'error de procedimiento' : 'errores de procedimiento'],
+  ]);
+  sheet.text(run.reaction.equation, { bold: true });
+  if (massG !== null) {
+    sheet.heading('Datos');
+    sheet.table([250, 257], ['Medida', 'Valor'], [
+      ...run.reaction.reagents.map((id): Cell[] => {
+        const over = id === 'yoduro' && slips.includes('volumen');
+        return [{ text: `${REAGENTS[id].formula} 0,5 M` }, { text: `${number(run.ml(id), 1)} mL`, bold: true, ...(over ? { color: BAD } : {}) }];
+      }),
+      [{ text: 'PbI₂ obtenido, seco' }, { text: grams(massG), bold: true }],
+      [{ text: 'PbI₂ máximo con 15 mL de KI' }, { text: grams(run.theoreticalG), bold: true }],
+    ]);
+  }
+  sheet.heading('Procedimiento');
+  const failed = (i: number) => wrong.filter((w) => w.step === i).map((w) => instrumentName(w.tool)).join(', ');
+  sheet.table([40, 240, 227], ['Orden', 'Hizo', 'Antes intentó, sin efecto'], [
+    ...used.map((text, i): Cell[] => [{ text: String(i + 1) }, { text, bold: true }, { text: failed(i) }]),
+    ...(failed(used.length) ? [[{ text: '' }, { text: '' }, { text: failed(used.length) }]] : []),
+  ]);
+  if (run.stored.size) productsTable(sheet, run.products.map((id) => ({ id, name: run.productName(id), slot: run.stored.get(id) })), (id) => run.productName(id as OutcomeId));
+  if (slips.length) {
+    sheet.heading('Qué alteró el resultado');
+    for (const id of slips) sheet.text(SLIPS[id].text);
+  }
+  if (run.calculations.length) {
+    sheet.heading('Cálculos', 70);
+    calculations(sheet, run);
+  }
+  return sheet.save();
+}
+
+/** Dónde quedó cada producto. */
+function productsTable(sheet: Sheet, products: { id: string; name: string; slot?: string }[], nameOf: (slot: string) => string): void {
+  sheet.heading('Estante de productos');
+  sheet.table([167, 340], ['Producto', 'Dónde lo guardó'], products.map(({ id, name, slot }): Cell[] => [
+    { text: name, bold: true },
+    { text: slot ? (slot === id ? 'En su lugar' : `En el lugar de: ${nameOf(slot).toLowerCase()}`) : 'Sin guardar', bold: true, color: slot ? (slot === id ? GOOD : BAD) : GREY },
+  ]));
 }
 
 /** Avanzado: la mezcla completa. */
@@ -135,16 +218,7 @@ async function mixtureReport(mix: Mixture, student: string, date: Date, logo?: U
     ...(wrongAt(mix, mix.used.length) ? [[{ text: '' }, { text: '' }, { text: wrongAt(mix, mix.used.length) }]] : []),
   ]);
 
-  if (mix.stored.size) {
-    sheet.heading('Estante de productos');
-    sheet.table([167, 340], ['Producto', 'Dónde lo guardó'], mix.products.map((id): Cell[] => {
-      const slot = mix.stored.get(id);
-      return [
-        { text: mix.productName(id), bold: true },
-        { text: slot ? (slot === id ? 'En su lugar' : `En el lugar de: ${mix.productName(slot).toLowerCase()}`) : 'Sin guardar', bold: true, color: slot ? (slot === id ? GOOD : BAD) : GREY },
-      ];
-    }));
-  }
+  if (mix.stored.size) productsTable(sheet, mix.products.map((id) => ({ id, name: mix.productName(id), slot: mix.stored.get(id) })), (id) => mix.productName(id as ProductId));
 
   if (faults.length) {
     sheet.heading('Qué alteró el resultado');
@@ -160,7 +234,9 @@ async function mixtureReport(mix: Mixture, student: string, date: Date, logo?: U
 
 export function buildReport(practice: Practice, student: string, date = new Date(), logo?: Uint8Array): Promise<Uint8Array> {
   if (practice instanceof Sorting) return sortingReport(practice, student, date, logo);
-  return practice instanceof Basics ? basicsReport(practice, student, date, logo) : mixtureReport(practice, student, date, logo);
+  if (practice instanceof Basics) return basicsReport(practice, student, date, logo);
+  if (practice instanceof Precipitations) return precipitationsReport(practice, student, date, logo);
+  return practice instanceof Precipitation ? precipitationReport(practice, student, date, logo) : mixtureReport(practice, student, date, logo);
 }
 
 /** Sin el logo el reporte sale igual, con el nombre en texto. */
@@ -182,7 +258,7 @@ export function reportName(activity: string, student: string, mode: Mode, date: 
 
 export async function reportFile(practice: Practice, student: string, date = new Date()): Promise<File> {
   const bytes = await buildReport(practice, student, date, await loadLogo());
-  const name = reportName(practice instanceof Sorting ? 'materiales' : 'mezclas', student, practice.mode, date);
+  const name = reportName(practice instanceof Sorting ? 'materiales' : practice instanceof Basics || practice instanceof Mixture ? 'mezclas' : 'precipitacion', student, practice.mode, date);
   return new File([bytes as Uint8Array<ArrayBuffer>], name, { type: 'application/pdf' });
 }
 

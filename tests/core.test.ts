@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { classify, formatScientific, hydrogenConcentration, indicatorColorName, pHFromHydrogen, universalIndicator, type Category } from '../src/chemistry';
 import { GestureReader, videoToScreen, wrapAngle, type Point } from '../src/gestures';
 import { CHALLENGE, DROPS, hintText, Level1, MAX_HINTS, SUBSTANCES, TARGET_ML } from '../src/level1';
-import { Basics } from '../src/basics';
-import { EXERCISES, grams, HEAT_S, Mixture, percent, type ToolId } from '../src/mixture';
+import { Basics, Precipitations } from '../src/basics';
+import { DROPS as TUBE_DROPS, type InstrumentId, Precipitation, REACTIONS } from '../src/precipitation';
+import { EXERCISES, HEAT_S, Mixture, percent, type ToolId } from '../src/mixture';
+import { grams } from '../src/practice';
 import { buildReport, reportName } from '../src/report';
 import { formatDuration } from '../src/sheet';
 import { MATERIALS, QUESTION, ROUNDS, Sorting } from '../src/materials';
@@ -379,5 +381,100 @@ describe('separación de una mezcla', () => {
     half.begin('piceta');
     half.finish();
     for (const mix of [good, bad, half]) expect((await buildReport(mix, 'Ana')).length).toBeGreaterThan(1000);
+  });
+});
+
+describe('precipitación', () => {
+  const run = (p: Precipitation, tools: InstrumentId[]) => {
+    for (const tool of tools) {
+      expect(p.begin(tool)).toBe(true);
+      // 15 mL a 3,5 mL por segundo, en avanzado se deja de verter a mano.
+      for (let i = 0; i < 400 && p.active && !p.enough; i++) p.tick(0.05, 1);
+      p.end();
+      expect(p.active).toBeNull();
+    }
+    return p;
+  };
+  const store = (p: Precipitation) => {
+    for (const id of p.products) expect(p.store(id, id)).toBe(true);
+    p.calculate();
+    return p;
+  };
+  const answer = (p: Precipitation, correct = true) => {
+    while (p.calculation) p.answer(p.calculation.options.find((o) => o.correct === correct)!);
+    return p;
+  };
+  const GOOD: InstrumentId[] = ['yoduro', 'plomo', 'bagueta', 'vaso', 'piceta', 'estufa', 'yoduro', 'plomo'];
+
+  it('en básico se forma cada sólido con sus dos reactivos, en cualquier orden', () => {
+    for (const { id, reagents } of REACTIONS) {
+      for (const order of [reagents, [...reagents].reverse()]) {
+        const p = new Precipitation(id);
+        expect(p.canGrab('vaso')).toBe(false);
+        run(p, [order[0]]);
+        expect([p.formed, p.begin(order[0])]).toEqual([0, false]);
+        run(p, [order[1], 'vaso']);
+        expect([p.formed, p.filtered]).toEqual([1, true]);
+        answer(store(p));
+        expect([p.complete, p.rightCalculations, p.calculations[0].options.length]).toEqual([true, 1, 3]);
+      }
+    }
+  });
+  it('en básico un reactivo ajeno da una pista e ilumina uno correcto tras dos errores', () => {
+    const p = new Precipitation('azul');
+    expect([p.begin('yoduro'), p.message, p.reveal]).toEqual([false, REACTIONS[1].hint, null]);
+    p.begin('plomo');
+    expect(p.reveal).toBe('cobre');
+    run(p, ['cobre']);
+    expect(p.reveal).toBeNull();
+  });
+  it('en avanzado, bien hecho, rinde entre 90 y 98 %', () => {
+    for (let i = 0; i < 100; i++) {
+      const p = store(run(new Precipitation(), GOOD));
+      expect(p.slips).toEqual([]);
+      expect(p.theoreticalG).toBe(1.73);
+      expect(p.yielded!).toBeGreaterThan(0.9);
+      expect(p.yielded!).toBeLessThan(0.99);
+      for (const c of p.calculations) expect(new Set(c.options.map((o) => o.text)).size).toBe(3);
+      expect(answer(p).complete).toBe(true);
+    }
+  });
+  it('en avanzado los errores cambian la masa', () => {
+    const at = (tools: InstrumentId[], prepare?: (p: Precipitation) => void) => {
+      const p = new Precipitation(null, () => 0.5);
+      prepare?.(p);
+      return run(p, tools);
+    };
+    const good = at(GOOD).massG!;
+    const calm = at(GOOD.filter((t) => t !== 'bagueta'));
+    expect([calm.slips, calm.massG! < good]).toEqual([['agitar'], true]);
+    const dirty = at(GOOD.filter((t) => t !== 'piceta'));
+    expect([dirty.slips, dirty.massG! > good]).toEqual([['lavar'], true]);
+    const extra = at(GOOD.slice(1), (p) => { p.begin('yoduro'); p.tick(6); p.end(); });
+    expect([extra.slips, extra.massG! > good]).toEqual([['volumen'], true]);
+  });
+  it('en avanzado exige completar lo que quedó a medias y rechaza lo que no sirve', () => {
+    const p = new Precipitation();
+    expect(['vaso', 'bagueta', 'piceta', 'estufa'].map((t) => p.begin(t as InstrumentId))).toEqual([false, false, false, false]);
+    p.begin('yoduro');
+    p.tick(1);
+    p.end();
+    const before = p.wrong.length;
+    expect([p.begin('plomo'), p.unfinished, p.wrong.length]).toEqual([false, true, before]);
+    run(p, ['yoduro', 'plomo', 'vaso', 'yoduro']);
+    expect([p.drops.get('yoduro'), p.begin('yoduro'), p.ready]).toEqual([TUBE_DROPS, false, false]);
+  });
+  it('crea los reportes, completos y a medias', async () => {
+    const series = new Precipitations();
+    for (const { id, reagents } of REACTIONS) {
+      series.choose(id);
+      answer(store(run(series.current, [...reagents, 'vaso'])));
+      series.next();
+    }
+    expect([series.complete, series.phase]).toEqual([true, 'completo']);
+    const bad = answer(store(run(new Precipitation(), ['plomo', 'yoduro', 'vaso', 'estufa', 'plomo', 'yoduro'])), false);
+    const half = run(new Precipitation(), ['plomo']);
+    half.finish();
+    for (const p of [series, new Precipitations(), bad, half]) expect((await buildReport(p, 'Ana')).length).toBeGreaterThan(1000);
   });
 });
