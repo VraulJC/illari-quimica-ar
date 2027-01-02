@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { Bubbles, buildFlame, buildSolid, buildStand, buildTube, buildWatchGlass, CLEAR, type Fill, grains, type Pose, type Solid, type Tool, WATERY, WorkBench, Z } from './bench';
-import { buildEquipment, buildPlate } from './equipment';
+import { buildEquipment } from './equipment';
 import { Beaker, Bottle, glassShell, mesh, paint, v2 } from './glassware';
-import { FLOWS, heatPlate, heatRack, type HeatRun, type HeatToolId, isReagent, type ReagentId, REAGENTS } from './heat';
+import { degrees, FLOWS, heatPlate, heatRack, type HeatRun, type HeatToolId, isReagent, type ReagentId, REAGENTS } from './heat';
 
 // Medidas sobre la mesa, desde su superficie.
 const CUP = { height: 1.05, wall: 0.09, bottom: 0.48, top: 0.62 };
@@ -80,7 +80,6 @@ export class HeatLab extends WorkBench<HeatRun> {
   private readonly flame = buildFlame();
   private readonly boil = new Bubbles();
   private readonly column: THREE.Mesh;
-  private readonly signs = new Map<string, { text: string; plate: ReturnType<typeof buildPlate> }>();
   private dissolved = 0;
   private run: HeatRun | null = null;
 
@@ -258,26 +257,14 @@ export class HeatLab extends WorkBench<HeatRun> {
 
   /** Temperaturas medidas, a la vista sobre la mesa. */
   private showSigns(run: HeatRun, metal: boolean): void {
-    const show = (name: string, value: number | null, x: number, width: number, visible = true) => {
-      const text = visible ? `${name} ${value === null ? '-\u00a0-\u00a0°C' : `${value.toFixed(1).replace('.', ',')}\u00a0°C`}|${x}` : '';
-      const old = this.signs.get(name);
-      if (old?.text === text || (!old && !text)) return;
-      old?.plate.geometry.dispose();
-      old?.plate.material.dispose();
-      old?.plate.removeFromParent();
-      this.signs.delete(name);
-      if (!text) return;
-      const plate = buildPlate(text.split('|')[0], width, 0.42);
-      plate.position.set(x, 2.02, -0.3);
-      this.bench.add(plate);
-      this.signs.set(name, { text, plate });
-    };
+    const show = (name: string, value: number | null, x: number, width: number) =>
+      this.sign(name, value === null ? '-\u00a0-\u00a0°C' : degrees(value), x, width);
     if (metal) {
       show('Zinc', run.hotT, -0.3, 0.82);
       show('Antes', run.startT, 0.57, 0.82);
       show('Después', run.finalT, 1.44, 0.82);
     } else {
-      show('Zinc', null, 0, 0, false);
+      this.sign('Zinc');
       show('Antes', run.startT, -1.3, 1.1);
       show('Después', run.finalT, 1.3, 1.1);
     }

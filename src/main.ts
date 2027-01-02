@@ -17,6 +17,9 @@ import { type GasId, GasRun } from './gas';
 import { talkGas } from './gas-talk';
 import { type HeatId, HeatRun } from './heat';
 import { talkHeat } from './heat-talk';
+import { GrahamRun } from './graham';
+import { talkLaw } from './law-talk';
+import { MolarRun } from './molar';
 import { type ExerciseId, Mixture } from './mixture';
 import { talkMixture } from './mixture-talk';
 import { Precipitation, type ReactionId } from './precipitation';
@@ -254,6 +257,7 @@ const newBenches = () => {
     precipitados: new Precipitation(activity === 'precipitados' ? item as ReactionId : null),
     gases: new GasRun(activity === 'gases' ? item as GasId : null),
     calor: new HeatRun(activity === 'calor' ? item as HeatId : undefined, mode),
+    leyes: item === 'graham' ? new GrahamRun(mode) : new MolarRun(mode),
   };
 };
 let benches = newBenches();
@@ -270,7 +274,7 @@ function restart(): void {
 }
 
 let renderer: WebGLRenderer | null = null;
-const stages: Partial<Record<ActivityId, Stage>> = {};
+const stages: Partial<Record<ActivityId | 'graham', Stage>> = {};
 /** Escena en uso. */
 let lab: Stage | null = null;
 let tracker: HandTracker | null = null;
@@ -333,6 +337,14 @@ async function loadStage(id: ActivityId): Promise<Stage> {
   if (id === 'calor') {
     const { HeatLab } = await import('./heatlab');
     return (stages[id] ??= new HeatLab(renderer, () => benches.calor));
+  }
+  if (id === 'leyes' && table().item === 'graham') {
+    const { GrahamLab } = await import('./grahamlab');
+    return (stages.graham ??= new GrahamLab(renderer, () => benches.leyes as GrahamRun));
+  }
+  if (id === 'leyes') {
+    const { MolarLab } = await import('./molarlab');
+    return (stages[id] ??= new MolarLab(renderer, () => benches.leyes as MolarRun));
   }
   const { Storeroom } = await import('./storeroom');
   return (stages[id] ??= new Storeroom(renderer, () => sorting));
@@ -680,6 +692,7 @@ function talk(): Talk {
   if (activity === 'precipitados') return talkPrecipitation(benches.precipitados, context);
   if (activity === 'gases') return talkGas(benches.gases, context);
   if (activity === 'calor') return talkHeat(benches.calor, context);
+  if (activity === 'leyes') return talkLaw(benches.leyes, context);
   if (activity === 'materiales') return talkSorting();
   const { current, phase } = level;
   const count = level.tested.length;

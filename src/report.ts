@@ -2,11 +2,13 @@ import { MATERIALS, MODE_NAMES, QUESTION, type Mode, Sorting } from './materials
 import { FAULTS, percent, Mixture, TOOLS, toolName, type Composition, type ProductId, type ToolId } from './mixture';
 import { GAS_SLIPS, GasRun, gasToolName } from './gas';
 import { degrees, HEAT_SLIPS, type HeatToolId, FLOWS, HeatRun, heatToolName, REAGENTS as HEAT_REAGENTS } from './heat';
-import { grams, mmol, number, type Practice as Exercise, percent as portion, type Routine, summary } from './practice';
+import { GRAHAM_SLIPS, GrahamRun, grahamToolName } from './graham';
+import { MOLAR_SLIPS, MolarRun, molarToolName } from './molar';
+import { grams, inText, mmol, number, type Practice as Exercise, percent as portion, type Routine, summary } from './practice';
 import { instrumentName, Precipitation, REAGENTS, SLIPS, type InstrumentId, type OutcomeId } from './precipitation';
 import { BAD, formatDate, formatDuration, GOOD, GREY, plural, Sheet, type Cell } from './sheet';
 
-type Practice = Sorting | Mixture | Precipitation | GasRun | HeatRun;
+type Practice = Sorting | Mixture | Precipitation | GasRun | HeatRun | MolarRun | GrahamRun;
 
 const BLANK = '______________________________';
 
@@ -92,7 +94,7 @@ async function exerciseReport(run: Run, { title, questions, tool, product }: Exe
   const sheet = await Sheet.create(title, logo);
   const rows = run.goals.map((goal, i) => {
     const storing = i === run.goals.length - 1;
-    const chosen = storing ? run.misstored.map((m) => product(m.product).toLowerCase()) : run.wrong.filter((w) => w.step === i).map((w) => tool(w.tool));
+    const chosen = storing ? run.misstored.map((m) => inText(product(m.product))) : run.wrong.filter((w) => w.step === i).map((w) => tool(w.tool));
     return { goal, misses: chosen.length, done: storing ? run.allStored : i < run.used.length, chosen: [...new Set(chosen)].join(', ') };
   });
   opening(sheet, run, student, date, `hizo ${rows.filter((row) => row.done).length} de ${rows.length} pasos`);
@@ -258,12 +260,37 @@ const heatReport = (run: HeatRun, ...rest: [string, Date, Uint8Array?]) => {
   }, ...rest);
 };
 
+const molarReport = (run: MolarRun, ...rest: [string, Date, Uint8Array?]) => (run.mode === 'basico' ? exerciseReport(run, {
+  title: 'Gases: hidrógeno en la bureta', questions: 2, tool: (id) => molarToolName(id as 'agua'), product: (id) => run.productName(id as 'gas'),
+}, ...rest) : routineReport(run, {
+  title: 'Volumen molar del H₂',
+  equation: 'Mg + 2 HCl → MgCl₂ + H₂',
+  figure: [run.result === null ? 'Sin medir' : run.show(run.result), 'volumen molar'],
+  measured: run.result !== null,
+  measures: run.measures,
+  tool: molarToolName,
+  slips: run.slips.map((id) => MOLAR_SLIPS[id].text),
+}, ...rest));
+
+const grahamReport = (run: GrahamRun, ...rest: [string, Date, Uint8Array?]) => (run.mode === 'basico' ? exerciseReport(run, {
+  title: 'Gases: carrera de NH₃ y HCl', questions: 2, tool: (id) => grahamToolName(id as 'agua'), product: (id) => run.productName(id as 'rapido'),
+}, ...rest) : routineReport(run, {
+  title: 'Ley de Graham',
+  equation: 'NH₃ + HCl → NH₄Cl',
+  figure: [run.result === null ? 'Sin medir' : run.show(run.result), 'veces más rápido el NH₃'],
+  measured: run.result !== null,
+  slotName: (id) => (id === 'rapido' ? 'Más rápido' : 'Más lento'),
+  measures: run.measures,
+  tool: grahamToolName,
+  slips: run.slips.map((id) => GRAHAM_SLIPS[id].text),
+}, ...rest));
+
 /** Dónde quedó cada producto. */
 function productsTable(sheet: Sheet, products: { id: string; name: string; slot?: string }[], nameOf: (slot: string) => string): void {
   sheet.heading('Estante de productos');
   sheet.table([167, 340], ['Producto', 'Dónde lo guardó'], products.map(({ id, name, slot }): Cell[] => [
     { text: name, bold: true },
-    { text: slot ? (slot === id ? 'En su lugar' : `En el lugar de: ${nameOf(slot).toLowerCase()}`) : 'Sin guardar', bold: true, color: slot ? (slot === id ? GOOD : BAD) : GREY },
+    { text: slot ? (slot === id ? 'En su lugar' : `En el lugar de: ${inText(nameOf(slot))}`) : 'Sin guardar', bold: true, color: slot ? (slot === id ? GOOD : BAD) : GREY },
   ]));
 }
 
@@ -314,6 +341,8 @@ async function mixtureReport(mix: Mixture, student: string, date: Date, logo?: U
 export function buildReport(practice: Practice, student: string, date = new Date(), logo?: Uint8Array): Promise<Uint8Array> {
   if (practice instanceof Sorting) return sortingReport(practice, student, date, logo);
   if (practice instanceof GasRun) return practice.reaction ? gasExercise(practice, student, date, logo) : gasReport(practice, student, date, logo);
+  if (practice instanceof MolarRun) return molarReport(practice, student, date, logo);
+  if (practice instanceof GrahamRun) return grahamReport(practice, student, date, logo);
   if (practice instanceof HeatRun) return (practice.mode === 'basico' ? heatExercise : heatReport)(practice, student, date, logo);
   if (practice instanceof Precipitation) return (practice.mode === 'basico' ? precipitationExercise : precipitationReport)(practice, student, date, logo);
   return (practice.exercise ? mixtureExercise : mixtureReport)(practice, student, date, logo);
@@ -338,7 +367,7 @@ export function reportName(activity: string, student: string, mode: Mode, date: 
 
 export async function reportFile(practice: Practice, student: string, date = new Date()): Promise<File> {
   const bytes = await buildReport(practice, student, date, await loadLogo());
-  const name = reportName(practice instanceof Sorting ? 'materiales' : practice instanceof Mixture ? 'mezclas' : practice instanceof GasRun ? 'gases' : practice instanceof HeatRun ? 'termoquimica' : 'precipitacion', student, practice.mode, date);
+  const name = reportName(practice instanceof Sorting ? 'materiales' : practice instanceof Mixture ? 'mezclas' : practice instanceof GasRun ? 'gases' : practice instanceof HeatRun ? 'termoquimica' : practice instanceof MolarRun ? 'volumen-molar' : practice instanceof GrahamRun ? 'graham' : 'precipitacion', student, practice.mode, date);
   return new File([bytes as Uint8Array<ArrayBuffer>], name, { type: 'application/pdf' });
 }
 

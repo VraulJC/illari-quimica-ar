@@ -4,7 +4,7 @@ import type { Mode } from './materials';
 import { EXERCISES } from './mixture';
 import { REACTIONS } from './precipitation';
 
-export type ActivityId = 'materiales' | 'mezcla' | 'precipitados' | 'gases' | 'acidos' | 'calor';
+export type ActivityId = 'materiales' | 'mezcla' | 'precipitados' | 'gases' | 'acidos' | 'calor' | 'leyes';
 
 /** Lo que se hace en una mesa. */
 export interface Experiment {
@@ -71,6 +71,15 @@ export const LABS: Laboratory[] = [
       { name: 'Calor específico del zinc', about: 'Zinc caliente en agua, sin pistas y con cálculos.', mode: 'avanzado', item: 'metal' },
     ],
   },
+  {
+    id: 'leyes', title: 'Propiedades de los gases', short: 'Leyes de gases', about: 'Mide cuánto ocupa un gas y qué tan rápido avanza.',
+    experiments: [
+      { name: 'Hidrógeno en la bureta', about: 'Recoge H₂ sobre agua y mídelo, con pistas.', mode: 'basico', item: 'molar' },
+      { name: 'Carrera de gases', about: 'NH₃ contra HCl en un tubo, con pistas.', mode: 'basico', item: 'graham' },
+      { name: 'Volumen molar del H₂', about: 'Magnesio con HCl, sin pistas y con cálculos.', mode: 'avanzado', item: 'molar' },
+      { name: 'Ley de Graham', about: 'Difusión de NH₃ y HCl, sin pistas y con cálculos.', mode: 'avanzado', item: 'graham' },
+    ],
+  },
   { title: 'Concentraciones', short: 'Concentraciones', about: 'Prepara soluciones y calcula su molaridad al diluirlas.', experiments: [] },
   { title: 'Titulación', short: 'Titulación', about: 'Mide la concentración de un ácido con una base.', experiments: [] },
   { title: 'Equilibrio ácido-base', short: 'Equilibrio', about: 'Trabaja con Ka, pKa y soluciones amortiguadoras.', experiments: [] },
@@ -90,7 +99,7 @@ export const numberOf = (lab: number, experiment: number): number => {
 
 /** Claves de cuando se completaba un nivel entero, para no perder ese avance. */
 const OLD_KEYS: Record<ActivityId, string> = {
-  materiales: 'illari.materiales', mezcla: 'illari.mezcla', precipitados: 'illari.precipitados', gases: 'illari.gases', acidos: 'illari.nivel1', calor: 'illari.calor',
+  materiales: 'illari.materiales', mezcla: 'illari.mezcla', precipitados: 'illari.precipitados', gases: 'illari.gases', acidos: 'illari.nivel1', calor: 'illari.calor', leyes: 'illari.leyes',
 };
 const key = (id: ActivityId, experiment: number) => `illari.hecho.${id}.${experiment + 1}`;
 

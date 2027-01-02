@@ -3,6 +3,8 @@ import { classify, formatScientific, hydrogenConcentration, indicatorColorName, 
 import { GestureReader, videoToScreen, wrapAngle, type Point } from '../src/gestures';
 import { CHALLENGE, DROPS, hintText, Level1, MAX_HINTS, SUBSTANCES, TARGET_ML } from '../src/level1';
 import { LABS, tables } from '../src/course';
+import { GRAHAM_RACK, GrahamRun, type GrahamToolId, TRAVEL_S } from '../src/graham';
+import { CAPACITY, MolarRun, type MolarToolId, REACT_S } from '../src/molar';
 import { HEATS, type HeatId, HeatRun, heatRack, type HeatToolId } from '../src/heat';
 import { type Direction, type Spot, World } from '../src/world';
 import { COOL_S, GASES, GasRun, type GasToolId } from '../src/gas';
@@ -739,6 +741,126 @@ describe('termoquímica', () => {
       expect((await buildReport(half, 'Ana')).length).toBeGreaterThan(1000);
       if (mode === 'avanzado') expect((await buildReport(close(use(FULL[id](new HeatRun(id, mode)), ['termometro']), false), 'Ana')).length).toBeGreaterThan(1000);
     }
+  });
+});
+
+describe('propiedades de los gases', () => {
+  /** Usa cada cosa hasta que se completa, o hasta que se cumple `stop`. */
+  const use = <T extends string>(r: { begin(t: T): boolean; active: T | null; enough: boolean; tick(dt: number): void; end(): void; message: string }, tools: T[], stop = () => false) => {
+    for (const tool of tools) {
+      expect([tool, r.begin(tool), r.message]).toEqual([tool, true, r.message]);
+      for (let i = 0; i < 4000 && r.active && !r.enough && !stop(); i++) r.tick(0.01);
+      r.end();
+    }
+  };
+  const wait = (r: { tick(dt: number): void }, s: number) => { for (let t = 0; t < s; t += 0.05) r.tick(0.05); };
+  const close = (r: MolarRun | GrahamRun, correct = true) => {
+    for (const id of r.products) expect(r.store(id as never, id as never)).toBe(true);
+    r.calculate();
+    while (r.calculation) r.answer(r.calculation.options.find((o) => o.correct === correct)!);
+  };
+  const molar = (random = Math.random, cm = 2.5) => {
+    const m = new MolarRun('avanzado', random);
+    use<MolarToolId>(m, ['barometro', 'acido', 'agua']);
+    use<MolarToolId>(m, ['magnesio'], () => m.ribbon >= cm);
+    use<MolarToolId>(m, ['bureta']);
+    return m;
+  };
+  const graham = (random = Math.random, drops = [20, 20], dry = true) => {
+    const g = new GrahamRun('avanzado', random);
+    if (dry) use<GrahamToolId>(g, ['papel']);
+    use<GrahamToolId>(g, ['amoniaco'], () => g.drops.amoniaco >= drops[0]);
+    use<GrahamToolId>(g, ['acido'], () => g.drops.acido >= drops[1]);
+    use<GrahamToolId>(g, ['algodon']);
+    wait(g, TRAVEL_S + 1);
+    for (const side of ['amoniaco', 'acido'] as const) { g.probe = side; use<GrahamToolId>(g, ['regla']); }
+    return g;
+  };
+
+  it('en básico se completan con las pistas', () => {
+    const m = new MolarRun();
+    use<MolarToolId>(m, ['acido', 'agua']);
+    use<MolarToolId>(m, ['magnesio'], () => m.ribbon >= 2.5);
+    use<MolarToolId>(m, ['bureta', 'regla']);
+    expect([m.full, m.gas, m.volume! > 20, m.volume! < 30]).toEqual([true, 1, true, true]);
+    const g = new GrahamRun();
+    use<GrahamToolId>(g, ['acido', 'amoniaco', 'algodon', 'regla']);
+    expect(g.distance.amoniaco!).toBeGreaterThan(g.distance.acido!);
+    for (const r of [m, g]) {
+      expect([r.step, r.wrong.length]).toEqual([r.goals.length - 1, 0]);
+      close(r);
+      expect([r.complete, r.rightCalculations]).toEqual([true, 2]);
+    }
+  });
+  it('en básico explica los errores', () => {
+    const m = new MolarRun();
+    expect([m.begin('agua'), m.message.includes('denso'), m.begin('cobre'), m.reveal]).toEqual([false, true, false, 'acido']);
+    use<MolarToolId>(m, ['acido']);
+    use<MolarToolId>(m, ['agua'], () => m.filled > 40);
+    expect([m.begin('magnesio'), m.unfinished]).toEqual([false, true]);
+    const g = new GrahamRun();
+    expect([g.begin('vinagre'), g.begin('agua'), g.reveal, g.canGrab('algodon')]).toEqual([false, false, 'amoniaco', false]);
+  });
+  it('el volumen molar sale cerca de 22,4 L con cualquier largo de cinta', () => {
+    for (let i = 0; i < 90; i++) {
+      const m = molar(Math.random, 1.5 + (i % 30) / 10);
+      wait(m, REACT_S + 1);
+      use<MolarToolId>(m, ['regla']);
+      expect([m.slips, m.volume! < CAPACITY]).toEqual([[], true]);
+      expect(Math.abs(m.result! / 22.4 - 1)).toBeLessThan(0.05);
+      close(m);
+      for (const c of m.calculations) expect(new Set(c.options.map((o) => o.text)).size).toBe(3);
+      expect([m.complete, m.rightCalculations]).toEqual([true, 3]);
+    }
+  });
+  it('el aire y la prisa alteran el volumen molar', () => {
+    const fixed = () => 0.5;
+    const early = molar(fixed);
+    wait(early, REACT_S * 0.4);
+    use<MolarToolId>(early, ['regla']);
+    expect([early.slips, early.result! < 20]).toEqual([['incompleto'], true]);
+    const air = new MolarRun('avanzado', fixed);
+    use<MolarToolId>(air, ['acido']);
+    use<MolarToolId>(air, ['agua'], () => air.filled > 42);
+    use<MolarToolId>(air, ['magnesio'], () => air.ribbon >= 2.5);
+    use<MolarToolId>(air, ['bureta']);
+    wait(air, REACT_S + 1);
+    use<MolarToolId>(air, ['regla', 'barometro']);
+    expect([air.slips, air.result! > 25]).toEqual([['aire'], true]);
+  });
+  it('la ley de Graham se cumple, salvo con el tubo húmedo o cantidades distintas', () => {
+    for (let i = 0; i < 90; i++) {
+      const g = graham();
+      expect([g.slips, Math.abs(g.result! / g.expected - 1) < 0.06]).toEqual([[], true]);
+      close(g);
+      for (const c of g.calculations) expect(new Set(c.options.map((o) => o.text)).size).toBe(3);
+      expect([g.complete, g.rightCalculations]).toEqual([true, 3]);
+    }
+    const wet = graham(() => 0.5, [20, 20], false);
+    const uneven = graham(() => 0.5, [8, 20]);
+    expect([wet.slips, uneven.slips]).toEqual([['humedo'], ['desigual']]);
+    for (const bad of [wet, uneven]) expect(bad.result!).toBeLessThan(1.35);
+  });
+  it('no deja medir antes de tiempo ni dos veces el mismo lado', () => {
+    const g = new GrahamRun('avanzado');
+    expect([g.begin('regla'), g.begin('algodon')]).toEqual([false, false]);
+    use<GrahamToolId>(g, ['papel', 'amoniaco', 'acido', 'algodon']);
+    expect(g.begin('regla')).toBe(false);
+    wait(g, TRAVEL_S + 1);
+    use<GrahamToolId>(g, ['regla']);
+    expect([g.begin('regla'), g.ready]).toEqual([false, false]);
+    expect(new Set(GRAHAM_RACK).size).toBe(6);
+  });
+  it('crea los reportes, completos y a medias', async () => {
+    const m = molar();
+    wait(m, 1.5);
+    use<MolarToolId>(m, ['regla']);
+    close(m, false);
+    const g = graham(Math.random, [6, 20], false);
+    close(g, false);
+    const left = [new MolarRun(), new MolarRun('avanzado'), new GrahamRun(), new GrahamRun('avanzado')];
+    for (const r of left) r.finish();
+    for (const r of [m, g, ...left]) expect((await buildReport(r, 'Ana')).length).toBeGreaterThan(1000);
   });
 });
 

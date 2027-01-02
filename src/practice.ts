@@ -62,6 +62,9 @@ export abstract class Practice {
   get duration(): number { return (this.finishedAt ?? Date.now()) - this.startedAt; }
 }
 
+/** Un nombre dentro de una frase. Las fórmulas conservan sus mayúsculas. */
+export const inText = (name: string) => (/[A-Z].*[A-Z]|[₀-₉]/.test(name) ? name : name.toLowerCase());
+
 export const percent = (part: number) => `${number(part * 100, 1)}\u00a0%`;
 
 export interface Question {
@@ -205,7 +208,7 @@ export abstract class Routine<Tool extends string, Product extends string> exten
       return false;
     }
     this.stored.set(product, slot);
-    this.message = this.mode === 'basico' ? `Guardaste: ${this.productName(product).toLowerCase()}.` : '';
+    this.message = this.mode === 'basico' ? `Guardaste: ${inText(this.productName(product))}.` : '';
     if (this.allStored && this.mode === 'basico') this.calculate();
     return true;
   }

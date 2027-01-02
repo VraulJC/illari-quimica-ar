@@ -194,6 +194,16 @@ function cup(p: Painter, x: number, y: number, liquid: string, heat: string): vo
   p.rect(x + 8, y - 20, 2, 15, '#fff').rect(x + 8, y - 14, 2, 9, heat);
 }
 
+/** Bureta invertida en un vaso, y tubo horizontal con su anillo blanco. */
+function buret(p: Painter, x: number, y: number): void {
+  beaker(p, x, y, '#8cc3e6');
+  p.rect(x + 4, y - 23, 4, 20, GLASS).rect(x + 4, y - 14, 4, 11, '#8cc3e6').rect(x + 5, y - 25, 2, 2, METAL);
+}
+function tunnel(p: Painter, x: number, y: number): void {
+  p.rect(x + 5, y - 9, 2, 9, METAL).rect(x + 25, y - 9, 2, 9, METAL).rect(x, y - 14, 32, 6, GLASS);
+  p.rect(x - 2, y - 14, 4, 6, '#fff').rect(x + 30, y - 14, 4, 6, '#fff').rect(x + 18, y - 14, 3, 6, '#ffffff');
+}
+
 /** Lo que hay sobre la mesa de cada experimento, por laboratorio. */
 const ON_TABLE: Record<string, (p: Painter, x: number, y: number) => void> = {
   '00': (p, x, y) => { flask(p, x + 3, y, '#cfe4ee'); beaker(p, x + 17, y, '#cfe4ee'); tubes(p, x + 30, y, ['#cfe4ee', '#cfe4ee']); flask(p, x + 45, y, '#cfe4ee'); },
@@ -217,11 +227,15 @@ const ON_TABLE: Record<string, (p: Painter, x: number, y: number) => void> = {
   '53': (p, x, y) => { flask(p, x + 3, y, '#dbe9ee'); cup(p, x + 20, y, '#8cc3e6', '#d9503f'); flask(p, x + 37, y, '#dbe9ee'); beaker(p, x + 50, y, '#cfe4ee'); },
   '54': (p, x, y) => { dish(p, x + 2, y, '#fff'); cup(p, x + 22, y, '#a8d8f0', '#3f7fd0'); beaker(p, x + 42, y, '#8cc3e6'); },
   '55': (p, x, y) => { burner(p, x + 4, y); tubes(p, x + 16, y, ['#9aa4b2', '#9aa4b2']); cup(p, x + 38, y, '#8cc3e6', '#d9503f'); },
+  '60': (p, x, y) => { flask(p, x + 5, y, '#dbe9ee'); buret(p, x + 27, y); dish(p, x + 44, y, '#c3c8cf'); },
+  '61': (p, x, y) => { tunnel(p, x + 6, y); flask(p, x + 46, y, '#dbe9ee'); },
+  '62': (p, x, y) => { flask(p, x + 3, y, '#dbe9ee'); buret(p, x + 20, y); flask(p, x + 36, y, '#cfe4ee'); dish(p, x + 48, y, '#c3c8cf'); },
+  '63': (p, x, y) => { flask(p, x + 2, y, '#dbe9ee'); tunnel(p, x + 20, y); },
 };
 /** De dónde salen burbujas en cada mesa: posición y color. */
 export const BUBBLES: Record<string, [number, string]> = {
   '11': [28, '#f4fbff'], '20': [28, '#fff0a0'], '21': [28, '#bfe0ff'], '22': [28, '#ffffff'], '30': [22, '#f4fbff'], '31': [22, '#f4fbff'], '32': [22, '#f4fbff'],
-  '33': [31, '#f4fbff'], '40': [36, '#c9f0c9'],
+  '33': [31, '#f4fbff'], '40': [36, '#c9f0c9'], '60': [33, '#f4fbff'], '62': [26, '#f4fbff'],
 };
 export const tableKey = (variant: number) => String(variant).padStart(2, '0');
 

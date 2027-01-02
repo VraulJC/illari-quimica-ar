@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { buildEquipment, buildPlate } from './equipment';
-import { BOTTLE_HALF, type Bottle, bringForward, buildBench, buildShelf, glassShell, mesh, paint, setupLight, Stream, v2 } from './glassware';
+import { BOTTLE_HALF, type Bottle, bringForward, buildBench, buildShelf, FONT, glassShell, mesh, paint, setupLight, Stream, v2 } from './glassware';
 import { Stage, type Frame } from './stage';
 
 export const COLUMN = 1.32;
@@ -162,6 +162,27 @@ export function buildTube(radius: number, height: number): { object: THREE.Group
   return { object, fill };
 }
 
+/** Regla, con el origen en su centro. */
+export function buildRuler(length: number, most: number): THREE.Group {
+  const map = paint(2048, 220, (ctx) => {
+    ctx.fillStyle = '#f2cf63';
+    ctx.fillRect(0, 0, 2048, 220);
+    ctx.fillStyle = '#14161c';
+    ctx.textAlign = 'center';
+    ctx.font = `700 92px ${FONT}`;
+    for (let i = 0; i <= most; i++) {
+      const x = 4 + (i / most) * 2040;
+      ctx.fillRect(x - 3, 0, 6, i % 5 ? 46 : 84);
+      if (i % 5 === 0) ctx.fillText(String(i), Math.min(1990, Math.max(40, x)), 182);
+    }
+  });
+  const wood = new THREE.MeshStandardMaterial({ color: 0xd9b24a, roughness: 0.7 });
+  const bar = new THREE.Mesh(new THREE.BoxGeometry(length, length * 0.107, 0.02), [wood, wood, wood, wood, new THREE.MeshStandardMaterial({ map, roughness: 0.7 }), wood]);
+  bar.castShadow = true;
+  bar.renderOrder = 7;
+  return new THREE.Group().add(bar);
+}
+
 /** Montón de polvo o granos. */
 export function buildSolid(texture: THREE.Texture, profile: number[][]): Solid {
   const m: Solid = new THREE.Mesh(
@@ -297,6 +318,23 @@ export abstract class WorkBench<P extends BenchPractice> extends Stage {
   protected slotPlate(slot: string | null): Plate | undefined { return this.slotPlates[this.slots.findIndex((s) => s.id === slot)]; }
 
   // ---------- Montaje ----------
+
+  private readonly signs = new Map<string, { key: string; plate: Plate }>();
+  /** Letrero con una medida, al fondo de la mesa. Sin `value`, se quita. */
+  protected sign(name: string, value?: string, x = 0, width = 1.1): void {
+    const key = value === undefined ? '' : `${name} ${value}|${x}`;
+    const old = this.signs.get(name);
+    if ((old?.key ?? '') === key) return;
+    old?.plate.geometry.dispose();
+    old?.plate.material.dispose();
+    old?.plate.removeFromParent();
+    this.signs.delete(name);
+    if (!key) return;
+    const plate = buildPlate(`${name} ${value}`, width, 0.42);
+    plate.position.set(x, 2.02, -0.3);
+    this.bench.add(plate);
+    this.signs.set(name, { key, plate });
+  }
 
   protected addTool(tool: Partial<Tool> & Pick<Tool, 'id' | 'object'>, name?: string): Tool {
     const plate = name ? buildPlate(name, PLATE.width, PLATE.height) : undefined;

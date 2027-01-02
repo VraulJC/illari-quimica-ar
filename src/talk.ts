@@ -1,4 +1,4 @@
-import type { Practice, Routine } from './practice';
+import { inText, type Practice, type Routine } from './practice';
 
 /** Lo que dice el panel. */
 export interface Talk {
@@ -66,7 +66,7 @@ export function talkRoutine<T extends string, P extends string>(
   if (phase === 'practica' && run.active) return working!;
   if (phase === 'practica') {
     if (run.ready) {
-      const left = run.products.filter((p) => !run.stored.has(p)).map((id) => run.productName(id).toLowerCase());
+      const left = run.products.filter((p) => !run.stored.has(p)).map((id) => inText(run.productName(id)));
       if (!left.length) {
         return { title: 'Todo está guardado', body: 'Puedes cambiar algo de lugar antes de seguir.', actions: [act('Ir a los cálculos', () => run.calculate(), 'primary wide'), ...actions] };
       }
