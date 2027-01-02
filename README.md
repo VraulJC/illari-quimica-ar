@@ -26,8 +26,8 @@ En básico se ven los experimentos cortos, con pistas; en avanzado, la práctica
 7. **Propiedades de los gases**: listo. Se recoge H₂ en una bureta invertida y se comparan las velocidades del NH₃ y del HCl en un tubo. En avanzado se calculan el volumen molar del H₂ y el cociente de Graham; dejar aire en la bureta, medir antes de tiempo, no secar el tubo o usar cantidades distintas aleja el resultado.
 8. **Solubilidad y soluciones**: listo. Se disuelve KNO₃ con calor y se mide a qué temperatura cristaliza, se diluye HCl 2 M y se prepara NaOH a partir del sólido. En avanzado se traza la curva de solubilidad con tres tubos y se calcula cuánto tomar o pesar para la molaridad pedida; medir tarde, pasarse de la marca de la fiola o no disolver todo aleja el resultado.
 9. **Cinética química**: listo. Con la reacción reloj del yodo se mide cuánto tarda en aparecer el azul al cambiar la concentración, la temperatura o el catalizador. En avanzado se calculan la velocidad, el orden de cada reactivo y k; usar mal el cronómetro, no agitar, no igualar los volúmenes o no esperar el baño aleja el resultado.
-10. **Titulación** (preuniversitario): pendiente.
-11. **Equilibrio ácido-base** (universidad): pendiente.
+10. **Titulación**: listo. Se neutraliza HCl o vinagre con NaOH desde una bureta con llave, hasta el primer rosa de la fenolftaleína. En avanzado se calcula la concentración del HCl o el % m/V del vinagre; no enjuagar la bureta, pasarse del rosa o aforar mal altera el resultado.
+11. **Equilibrio ácido-base**: listo. Se mide con un pHmetro el pH de tres sales, y se prepara acetato de sodio para calcular su constante de hidrólisis. Un pHmetro sucio, mojado o retirado antes de tiempo desvía la lectura.
 
 ## Cómo enseña
 
@@ -77,10 +77,11 @@ En un teléfono, la cámara solo funciona si la página se abre con `https`.
 - `src/molar.ts`, `src/graham.ts`: volumen molar del H₂ y ley de Graham, con sus cálculos
 - `src/solubility.ts`, `src/solution.ts`: curva de solubilidad del KNO₃ y preparación de soluciones, con sus cálculos
 - `src/kinetics.ts`: reacción reloj del yodo, con sus cálculos
+- `src/titration.ts`, `src/hydrolysis.ts`: titulación, y pH e hidrólisis de sales
 - `src/practice.ts`: lo común a las prácticas sobre la mesa: fases, preguntas y duración
-- `src/talk.ts`, `src/mixture-talk.ts`, `src/precipitation-talk.ts`, `src/gas-talk.ts`, `src/heat-talk.ts`, `src/law-talk.ts`, `src/solution-talk.ts`, `src/kinetics-talk.ts`: textos de esas prácticas
+- `src/talk.ts`, `src/mixture-talk.ts`, `src/precipitation-talk.ts`, `src/gas-talk.ts`, `src/heat-talk.ts`, `src/law-talk.ts`, `src/solution-talk.ts`, `src/kinetics-talk.ts`, `src/titration-talk.ts`: textos de esas prácticas
 - `src/bench.ts`: mesa y estantes comunes: tomar, usar, soltar y guardar
-- `src/mixlab.ts`, `src/preciplab.ts`, `src/gaslab.ts`, `src/heatlab.ts`, `src/molarlab.ts`, `src/grahamlab.ts`, `src/solubilitylab.ts`, `src/solutionlab.ts`, `src/kineticslab.ts`: escena de cada práctica
+- `src/mixlab.ts`, `src/preciplab.ts`, `src/gaslab.ts`, `src/heatlab.ts`, `src/molarlab.ts`, `src/grahamlab.ts`, `src/solubilitylab.ts`, `src/solutionlab.ts`, `src/kineticslab.ts`, `src/titrationlab.ts`, `src/hydrolysislab.ts`: escena de cada práctica
 - `src/report.ts`: reportes en PDF, creados en el propio dispositivo
 - `src/sheet.ts`: diseño de la hoja del reporte
 - `src/stage.ts`: cámara 3D y encuadre comunes a las escenas

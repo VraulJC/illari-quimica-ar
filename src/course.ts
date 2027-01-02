@@ -4,7 +4,7 @@ import type { Mode } from './materials';
 import { EXERCISES } from './mixture';
 import { REACTIONS } from './precipitation';
 
-export type ActivityId = 'materiales' | 'mezcla' | 'precipitados' | 'gases' | 'acidos' | 'calor' | 'leyes' | 'soluciones' | 'cinetica';
+export type ActivityId = 'materiales' | 'mezcla' | 'precipitados' | 'gases' | 'acidos' | 'calor' | 'leyes' | 'soluciones' | 'cinetica' | 'titulacion' | 'equilibrio';
 
 /** Lo que se hace en una mesa. */
 export interface Experiment {
@@ -102,8 +102,24 @@ export const LABS: Laboratory[] = [
       { name: 'Efecto del catalizador', about: 'Cobre, plata y agua, sin pistas y con cálculos.', mode: 'avanzado', item: 'catalizador' },
     ],
   },
-  { title: 'Titulación', short: 'Titulación', about: 'Mide la concentración de un ácido con una base.', experiments: [] },
-  { title: 'Equilibrio ácido-base', short: 'Equilibrio', about: 'Trabaja con Ka, pKa y soluciones amortiguadoras.', experiments: [] },
+  {
+    id: 'titulacion', title: 'Titulación', short: 'Titulación', about: 'Mide la concentración de un ácido con una base.',
+    experiments: [
+      { name: 'Hasta el primer rosa', about: 'Neutraliza HCl con NaOH, gota a gota, con pistas.', mode: 'basico', item: 'hcl' },
+      { name: 'Ácido del vinagre', about: 'Prepara la bureta y neutraliza vinagre, con pistas.', mode: 'basico', item: 'vinagre' },
+      { name: 'Valoración del HCl', about: 'Halla su concentración, sin pistas y con cálculos.', mode: 'avanzado', item: 'hcl' },
+      { name: 'Acidez del vinagre', about: 'Dilución, titulación y % m/V, sin pistas.', mode: 'avanzado', item: 'vinagre' },
+    ],
+  },
+  {
+    id: 'equilibrio', title: 'Equilibrio ácido-base', short: 'Equilibrio', about: 'Mide el pH de sales disueltas y calcula su hidrólisis.',
+    experiments: [
+      { name: '¿Ácida, neutra o básica?', about: 'Mide el pH de tres sales, con pistas.', mode: 'basico', item: 'sales' },
+      { name: 'Hidrólisis del acetato', about: 'Completa la solución y mide su pH, con pistas.', mode: 'basico', item: 'hidrolisis' },
+      { name: 'pH de las sales', about: 'Tres sales con pHmetro, sin pistas y con cálculos.', mode: 'avanzado', item: 'sales' },
+      { name: 'Constante de hidrólisis', about: 'Prepara acetato de sodio y calcula Kh, sin pistas.', mode: 'avanzado', item: 'hidrolisis' },
+    ],
+  },
 ];
 
 /** Los experimentos de un laboratorio en esa modalidad, por su posición en la lista completa. */
@@ -120,7 +136,7 @@ export const numberOf = (lab: number, experiment: number): number => {
 
 /** Claves de cuando se completaba un nivel entero, para no perder ese avance. */
 const OLD_KEYS: Record<ActivityId, string> = {
-  materiales: 'illari.materiales', mezcla: 'illari.mezcla', precipitados: 'illari.precipitados', gases: 'illari.gases', acidos: 'illari.nivel1', calor: 'illari.calor', leyes: 'illari.leyes', soluciones: 'illari.soluciones', cinetica: 'illari.cinetica',
+  materiales: 'illari.materiales', mezcla: 'illari.mezcla', precipitados: 'illari.precipitados', gases: 'illari.gases', acidos: 'illari.nivel1', calor: 'illari.calor', leyes: 'illari.leyes', soluciones: 'illari.soluciones', cinetica: 'illari.cinetica', titulacion: 'illari.titulacion', equilibrio: 'illari.equilibrio',
 };
 const key = (id: ActivityId, experiment: number) => `illari.hecho.${id}.${experiment + 1}`;
 

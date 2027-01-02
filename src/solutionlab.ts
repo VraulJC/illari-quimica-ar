@@ -7,7 +7,7 @@ import { BRIM, FLASK, PLACES, solutionPlate, solutionRack, type SolutionRun, typ
 // Medidas sobre la mesa, desde su superficie.
 const FLASK_X = -0.85;
 const CUP_X = 1;
-const HEIGHT = 1.5;
+export const HEIGHT = 1.5;
 /** Altura de la marca, y de donde empieza el cuello. */
 const MARK = 1.22;
 const NECK = 0.84;
@@ -15,7 +15,7 @@ const NECK = 0.84;
 const BULB_ML = 90;
 const SCALE_TOP = 0.2;
 const CUP = { scale: 0.8, height: 0.96 };
-const PIPETTE = 1.25;
+export const PIPETTE = 1.25;
 const ACID = new THREE.Color(0xd5dc86);
 const PALE = new THREE.Color(0x6fb2dc);
 
@@ -33,16 +33,16 @@ const FILLED = (() => {
   return sums.map((s) => s / sums.at(-1)!);
 })();
 /** Altura del líquido con ese volumen. */
-function levelOf(ml: number): number {
+export function levelOf(ml: number): number {
   if (ml >= BULB_ML) return NECK + ((ml - BULB_ML) / (FLASK - BULB_ML)) * (MARK - NECK);
   return 0.03 + FILLED.findIndex((s) => s >= ml / BULB_ML) * 0.01;
 }
 
-type Liquid = THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
-const liquid = (color: THREE.Color, opacity: number) => mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ color, transparent: true, opacity, roughness: 0.12, depthWrite: false }), 3) as Liquid;
+export type Liquid = THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
+export const liquid = (color: THREE.Color, opacity: number) => mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ color, transparent: true, opacity, roughness: 0.12, depthWrite: false }), 3) as Liquid;
 
 /** Fiola de 100 mL con el origen en su base. */
-class VolumetricFlask {
+export class VolumetricFlask {
   readonly group = new THREE.Group();
   /** Gira alrededor de su centro al mezclar. */
   private readonly body = new THREE.Group();
@@ -50,11 +50,11 @@ class VolumetricFlask {
   private readonly cap: THREE.Mesh;
   private level = -1;
 
-  constructor() {
+  constructor(capacity = '100\u00a0mL') {
     const wall: number[][] = [[0, 0], ...PROFILE.map(([r, y]) => [r + 0.015, y]), [0.135, HEIGHT - 0.02], [0.135, HEIGHT + 0.02], [0.1, HEIGHT + 0.01]];
     const mark = mesh(new THREE.TorusGeometry(0.117, 0.011, 8, 40).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff }), 6);
     mark.position.y = MARK;
-    const plate = buildPlate('100\u00a0mL', 0.42, 0.2, 70);
+    const plate = buildPlate(capacity, 0.42, 0.2, 70);
     plate.position.set(0, 0.24, 0.47);
     this.cap = buildCap();
     this.cap.position.y = HEIGHT + 0.06;
@@ -83,14 +83,14 @@ class VolumetricFlask {
   }
 }
 
-function buildCap(): THREE.Mesh {
+export function buildCap(): THREE.Mesh {
   const cap = mesh(new THREE.CylinderGeometry(0.15, 0.1, 0.17, 32), new THREE.MeshStandardMaterial({ color: 0x1d5fa8, roughness: 0.45 }), 6);
   cap.castShadow = true;
   return cap;
 }
 
 /** Pipeta graduada con su pera de succión; origen en el centro. */
-function buildPipette(): { object: THREE.Group; fill: Liquid } {
+export function buildPipette(): { object: THREE.Group; fill: Liquid } {
   const b = -PIPETTE / 2;
   const object = new THREE.Group();
   const fill = liquid(ACID, 0.9);
@@ -176,7 +176,11 @@ export class SolutionLab extends WorkBench<SolutionRun> {
   override update(dt: number): void {
     const run = this.practice();
     const at = this.handAt;
-    if (at && !run.active && run.item === 'naoh' && run.mode === 'avanzado') {
+    // Al ir hacia el vaso se pasa sobre la fiola: hay que detenerse en uno para usarlo.
+    const both = run.item === 'naoh' && run.mode === 'avanzado';
+    this.reach = both ? 0.55 : 0.85;
+    this.dwell = both ? 0.35 : 0.25;
+    if (at && !run.active && both) {
       const probe = at.x > (FLASK_X + CUP_X) / 2 ? 'vaso' : 'fiola';
       if (probe !== run.probe) { run.probe = probe; this.retarget(); }
     }

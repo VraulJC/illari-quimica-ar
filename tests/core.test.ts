@@ -5,6 +5,8 @@ import { CHALLENGE, DROPS, hintText, Level1, MAX_HINTS, SUBSTANCES, TARGET_ML } 
 import { LABS, tables } from '../src/course';
 import { GRAHAM_RACK, GrahamRun, type GrahamToolId, TRAVEL_S } from '../src/graham';
 import { CAPACITY, MolarRun, type MolarToolId, REACT_S } from '../src/molar';
+import { HydrolysisRun, type HydrolysisId, type HydrolysisToolId, scientific, SETTLE } from '../src/hydrolysis';
+import { TitrationRun, type TitrationId, type TitrationToolId } from '../src/titration';
 import { type KineticsId, KineticsRun, type KineticsToolId } from '../src/kinetics';
 import { saturation, solubility, SolubilityRun, type SolubilityToolId } from '../src/solubility';
 import { type SolutionId, SolutionRun, type SolutionToolId } from '../src/solution';
@@ -1158,6 +1160,182 @@ describe('cinética química', () => {
     const done = ITEMS.map((item) => full(item, { start: 2.5, stir: false }));
     for (const r of done) close(r, false);
     const left = (['basico', 'avanzado'] as const).flatMap((mode) => ITEMS.map((item) => new KineticsRun(item, mode)));
+    for (const r of left) r.finish();
+    for (const r of [...done, ...left]) expect((await buildReport(r, 'Ana')).length).toBeGreaterThan(1000);
+  });
+});
+
+describe('titulación', () => {
+  const ITEMS: TitrationId[] = ['hcl', 'vinagre'];
+  const use = (r: TitrationRun, tool: TitrationToolId, stop = () => false) => {
+    expect([tool, r.begin(tool), r.message]).toEqual([tool, true, r.message]);
+    for (let i = 0; i < 20000 && r.active && !stop(); i++) r.tick(0.01);
+    r.end();
+  };
+  /** Deja caer NaOH: rápido al inicio y a gotas al final. */
+  const titrate = (r: TitrationRun, extra = 0) => {
+    r.begin('llave');
+    for (let i = 0; i < 40000 && r.active && r.over < extra + 0.02; i++) {
+      r.opening = r.over < -2 || extra ? 0.8 : 0;
+      r.tick(0.01);
+    }
+    r.end();
+  };
+  const full = (item: TitrationId, { rinse = true, extra = 0, mark = 50, random = Math.random, vinegar = 5, first = true } = {}) => {
+    const r = new TitrationRun(item, 'avanzado', random);
+    if (item === 'vinagre') {
+      use(r, 'pipeta', () => r.aliquot >= vinegar);
+      use(r, 'pipeta');
+      use(r, 'agua', () => r.volume >= mark);
+    }
+    use(r, 'pipeta');
+    use(r, 'pipeta');
+    if (first) use(r, 'indicador');
+    if (rinse) use(r, 'soda', () => r.level >= 4);
+    use(r, 'soda');
+    titrate(r, extra);
+    return r;
+  };
+  const close = (r: TitrationRun | HydrolysisRun, correct = true) => {
+    for (const id of r.products) expect((r as TitrationRun).store(id as 'palido', id as 'palido')).toBe(true);
+    r.calculate();
+    while (r.calculation) r.answer(r.calculation.options.find((o) => o.correct === correct)!);
+  };
+
+  it('en básico se completan con las pistas y llegan al rosa pálido', () => {
+    for (const item of ITEMS) {
+      const r = new TitrationRun(item);
+      for (const t of item === 'hcl' ? ['pipeta', 'pipeta', 'indicador'] as const : ['soda', 'soda', 'indicador'] as const) use(r, t);
+      titrate(r);
+      expect([item, r.products, r.wrong.length, r.step]).toEqual([item, ['palido'], 0, r.goals.length - 1]);
+      expect(Math.abs(r.spent - (item === 'hcl' ? 20 : 8.35))).toBeLessThan(0.4);
+      expect(r.store('palido', 'intenso')).toBe(false);
+      close(r);
+      expect([r.complete, r.rightCalculations]).toEqual([true, 2]);
+    }
+  });
+  it('en básico la llave se cierra sola si no se suelta', () => {
+    const r = new TitrationRun('hcl');
+    for (const t of ['pipeta', 'pipeta', 'indicador'] as const) use(r, t);
+    r.begin('llave');
+    for (let i = 0; i < 9000 && r.active; i++) { r.opening = 1; r.tick(0.01); }
+    expect([r.ready, r.products]).toEqual([true, ['palido']]);
+  });
+  it('en avanzado el resultado se acerca al valor real', () => {
+    for (let n = 0; n < 40; n++) for (const item of ITEMS) {
+      const r = full(item);
+      expect([item, r.slips, Math.abs(r.result! / r.expected - 1) < 0.03]).toEqual([item, [], true]);
+      close(r);
+      for (const c of r.calculations) expect(new Set(c.options.map((o) => o.text)).size).toBe(3);
+      expect([r.complete, r.rightCalculations]).toEqual([true, 3]);
+    }
+    // La cantidad de la guía, 1 mL de vinagre, también sirve.
+    expect(Math.abs(full('vinagre', { vinegar: 1 }).spent - 1.67)).toBeLessThan(0.5);
+  });
+  it('el agua del matraz no cambia el NaOH que se gasta', () => {
+    const r = new TitrationRun('hcl', 'avanzado', () => 0.5);
+    for (const t of ['pipeta', 'pipeta'] as const) use(r, t);
+    const before = r.equivalence;
+    use(r, 'agua', () => r.water > 10);
+    expect([r.equivalence, r.begin('pipeta')]).toEqual([before, false]);
+  });
+  it('cada error se nota', () => {
+    const half = () => 0.5;
+    const dirty = full('hcl', { rinse: false, random: half });
+    expect([dirty.slips, dirty.result! > dirty.expected * 1.03]).toEqual([['enjuague'], true]);
+    const over = full('hcl', { extra: 1, random: half });
+    expect([over.slips, over.products]).toEqual([['exceso'], ['intenso']]);
+    expect(full('vinagre', { mark: 52, random: half }).slips).toEqual(['marca']);
+    const blind = full('hcl', { first: false, random: half });
+    expect([blind.ready, blind.pink]).toEqual([false, 0]);
+    use(blind, 'indicador');
+    titrate(blind);
+    expect([blind.ready, blind.slips.includes('indicador')]).toEqual([true, true]);
+  });
+  it('si la bureta se vacía se puede llenar otra vez', () => {
+    const r = new TitrationRun('hcl', 'avanzado', () => 0.5);
+    for (const t of ['pipeta', 'pipeta', 'indicador'] as const) use(r, t);
+    use(r, 'soda', () => r.level >= 4);
+    use(r, 'soda', () => r.level >= 6);
+    titrate(r);
+    expect([r.ready, r.begin('llave'), r.message]).toEqual([false, false, 'La bureta está vacía.']);
+    use(r, 'soda');
+    titrate(r);
+    expect([r.ready, r.slips, Math.abs(r.result! / r.expected - 1) < 0.03]).toEqual([true, [], true]);
+  });
+
+  // ---------- Equilibrio ----------
+
+  const act = (r: HydrolysisRun, tool: HydrolysisToolId, stop = () => false) => {
+    expect([tool, r.begin(tool), r.message]).toEqual([tool, true, r.message]);
+    for (let i = 0; i < 3000 && r.active && !r.enough && !stop(); i++) r.tick(0.01, 0.03);
+    r.end();
+  };
+  const salts = (mode: 'basico' | 'avanzado', { clean = true, dry = true, stop = SETTLE, order = [0, 1, 2] } = {}) => {
+    const r = new HydrolysisRun('sales', mode);
+    order.forEach((i, n) => {
+      if (n && clean) act(r, 'agua');
+      if (n && clean && dry) act(r, 'papel');
+      r.probe = i;
+      let t = 0;
+      act(r, 'phmetro', () => (t += 0.01) >= stop + 0.02);
+    });
+    return r;
+  };
+  const acetate = ({ volume = 100, stir = true, mass = 1.4 } = {}) => {
+    const r = new HydrolysisRun('hidrolisis', 'avanzado');
+    act(r, 'acetato', () => r.mass >= mass);
+    r.cupSide = true;
+    act(r, 'agua', () => r.cupWater >= 40);
+    act(r, 'bagueta', () => !stir && r.stir > 0.5);
+    act(r, 'vaso');
+    r.cupSide = false;
+    act(r, 'agua', () => r.volume >= volume);
+    for (const t of ['tapon', 'fiola', 'phmetro'] as const) act(r, t);
+    return r;
+  };
+
+  it('en básico cada sal va según su pH, en cualquier orden', () => {
+    for (const order of [[0, 1, 2], [2, 0, 1], [1, 2, 0]]) {
+      const r = salts('basico', { order });
+      expect([r.ready, r.wrong.length, r.step]).toEqual([true, 0, r.goals.length - 1]);
+      expect(r.store('acida', 'neutra')).toBe(false);
+      close(r);
+      expect(r.complete).toBe(true);
+    }
+    const r = new HydrolysisRun('sales');
+    act(r, 'phmetro');
+    r.probe = 1;
+    expect([r.begin('phmetro'), r.begin('papel')]).toEqual([false, false]);
+    const h = new HydrolysisRun('hidrolisis');
+    for (const t of ['vaso', 'agua', 'tapon', 'fiola', 'phmetro'] as const) act(h, t);
+    expect([h.ready, h.wrong.length, h.step, Math.abs(h.read[0]! - 8.99) < 0.05]).toEqual([true, 0, h.goals.length - 1, true]);
+    close(h);
+    expect(h.complete).toBe(true);
+  });
+  it('en avanzado el pHmetro sucio, mojado o apurado desvía la lectura', () => {
+    expect([salts('avanzado').slips, salts('avanzado').result! < 0.03]).toEqual([[], true]);
+    const dirty = salts('avanzado', { clean: false });
+    expect([dirty.slips, dirty.result! > 0.3]).toEqual([['enjuague'], true]);
+    expect(salts('avanzado', { dry: false }).slips).toEqual(['secar']);
+    expect(salts('avanzado', { stop: 0.5 }).slips).toEqual(['lectura']);
+  });
+  it('Kh sale cerca del valor conocido con distintas masas', () => {
+    for (let n = 0; n < 20; n++) for (const mass of [0.8, 1.4, 2.6]) {
+      const r = acetate({ mass });
+      expect([r.slips, Math.abs(r.result! / r.expected - 1) < 0.16]).toEqual([[], true]);
+      close(r);
+      for (const c of r.calculations) expect(new Set(c.options.map((o) => o.text)).size).toBe(3);
+      expect([r.complete, r.rightCalculations]).toEqual([true, 3]);
+    }
+    expect(acetate({ volume: 104 }).slips).toEqual(['marca']);
+    expect(acetate({ stir: false }).slips).toEqual(['disolver']);
+    expect([scientific(5.6e-10, 1), scientific(9.999e-6)]).toEqual(['5,6\u00a0×\u00a010⁻¹⁰', '1,00\u00a0×\u00a010⁻⁵']);
+  });
+  it('crean los reportes, completos y a medias', async () => {
+    const done = [full('hcl', { extra: 1 }), full('vinagre', { rinse: false }), salts('avanzado', { clean: false }), acetate({ volume: 105 })];
+    for (const r of done) close(r, false);
+    const left = (['basico', 'avanzado'] as const).flatMap((mode) => [...ITEMS.map((i) => new TitrationRun(i, mode)), ...(['sales', 'hidrolisis'] as HydrolysisId[]).map((i) => new HydrolysisRun(i, mode))]);
     for (const r of left) r.finish();
     for (const r of [...done, ...left]) expect((await buildReport(r, 'Ana')).length).toBeGreaterThan(1000);
   });
