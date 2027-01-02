@@ -7,6 +7,7 @@ import { LiquidRun, SolidRun, STUFF } from '../src/density';
 import { BottleRun, gasOf, WoolRun } from '../src/mass';
 import { FlameRun, METALS, type PlaceId } from '../src/flame';
 import { boil, InkRun, INKS, MilkRun, StillRun } from '../src/still';
+import { BakeRun, GONE, type Place, TrioRun, TRIO_RACK, TUBES, type TubeId, TubeRun } from '../src/types';
 import { LABS, tables } from '../src/course';
 import { GRAHAM_RACK, GrahamRun, type GrahamToolId, TRAVEL_S } from '../src/graham';
 import { CAPACITY, MolarRun, type MolarToolId, REACT_S } from '../src/molar';
@@ -1986,5 +1987,117 @@ describe('destilación y cromatografía', () => {
     const left = [new InkRun(), new MilkRun(), new StillRun(), new InkRun('avanzado'), new StillRun('avanzado')];
     for (const r of left) r.finish();
     for (const r of [done, full, ...left]) expect((await buildReport(r, 'Ana')).length).toBeGreaterThan(1000);
+  });
+});
+
+describe('tipos de reacciones', () => {
+  type Any = TubeRun | TrioRun | BakeRun;
+  const wait = (r: Any, seconds: number) => { for (let i = 0; i < seconds * 50; i++) r.tick(0.02); };
+  const go = (r: Any, tool: string, until: () => boolean = () => false) => {
+    expect([tool, r.begin(tool as never), r.message]).toEqual([tool, true, r.message]);
+    for (let i = 0; i < 3000 && r.active && !until(); i++) r.tick(0.02);
+    if (r.active) r.end();
+  };
+  const close = (r: Any) => {
+    for (const p of r.products) expect(r.store(p, p)).toBe(true);
+    if (r.mode === 'avanzado') r.calculate();
+    while (r.calculation) {
+      expect([r.calculation.question, r.calculation.options.length, new Set(r.calculation.options.map((o) => o.text)).size]).toEqual([r.calculation.question, 3, 3]);
+      r.answer(r.calculation.options.find((o) => o.correct)!);
+    }
+    expect(r.complete).toBe(true);
+  };
+  const into = (r: TrioRun, place: Place, tool: string) => { r.place = place; go(r, tool); };
+  const bake = (grams: number, minutes = 20, cool = 8) => {
+    const r = new BakeRun();
+    go(r, 'cuaderno');
+    go(r, 'bicarbonato', () => r.soda >= grams);
+    for (const t of ['cuaderno', 'capsula']) go(r, t);
+    go(r, 'mechero', () => r.minutes >= minutes);
+    wait(r, cool);
+    for (const t of ['capsula', 'cuaderno']) go(r, t);
+    return r;
+  };
+
+  it('en básico cada tubo exige su orden y se completa', () => {
+    for (const item of Object.keys(TUBES) as TubeId[]) {
+      const r = new TubeRun(item);
+      for (const t of TUBES[item].rack.filter((x) => x !== TUBES[item].steps[0])) expect([item, t, r.begin(t), r.message.length > 5]).toEqual([item, t, false, true]);
+      r.wrong.length = 0;
+      for (const t of TUBES[item].steps) {
+        if (item === 'redox' && t === 'astilla') {
+          expect([r.begin(t), r.wrong.length]).toEqual([false, 0]);
+          wait(r, 4);
+        }
+        go(r, t);
+      }
+      expect([r.ready, r.step, r.products, r.slotIds.includes(item)]).toEqual([true, r.goals.length - 1, [item], true]);
+      expect(r.store(item, r.slotIds.find((s) => s !== item)!)).toBe(false);
+      close(r);
+    }
+  });
+  it('si se retira antes el mechero, se puede seguir', () => {
+    const r = new TubeRun('descomposicion');
+    go(r, 'bicarbonato');
+    go(r, 'mechero', () => r.extent > 0.4);
+    expect([r.step, r.begin('astilla')]).toEqual([1, false]);
+    go(r, 'mechero');
+    expect(r.step).toBe(2);
+  });
+  it('los tres tubos se clasifican, y sin indicador no se ve la neutralización', () => {
+    const r = new TrioRun();
+    into(r, 0, 'fenol');
+    expect(r.pink).toBe(1);
+    into(r, 0, 'hcl');
+    into(r, 1, 'naoh');
+    into(r, 2, 'aluminio');
+    expect(r.ready).toBe(false);
+    wait(r, 7);
+    expect([r.ready, r.pink, r.slips]).toEqual([true, 0, []]);
+    close(r);
+    expect([r.hits, r.rightCalculations]).toEqual([3, 3]);
+    const blind = new TrioRun();
+    into(blind, 2, 'aluminio');
+    into(blind, 0, 'hcl');
+    into(blind, 1, 'naoh');
+    wait(blind, 7);
+    expect([blind.ready, blind.slips]).toEqual([true, ['ciega']]);
+    close(blind);
+  });
+  it('en los tres tubos lo que no reacciona se explica, y lo que falta se completa en su tubo', () => {
+    const r = new TrioRun();
+    const works = ['0fenol', '0hcl', '1naoh', '2aluminio'];
+    for (const p of [0, 1, 2] as Place[]) for (const t of TRIO_RACK) if (!works.includes(`${p}${t}`)) { r.place = p; expect([p, t, r.begin(t), r.message.length > 5]).toEqual([p, t, false, true]); }
+    r.place = 1;
+    go(r, 'naoh', () => r.amount(1, 'naoh') > 0.4);
+    r.place = 0;
+    expect([r.begin('naoh'), r.begin('fenol'), r.message]).toEqual([false, false, 'Falta un poco de NaOH en el tubo 2.']);
+    into(r, 1, 'naoh');
+    expect(r.seen[1]).not.toBeNull();
+  });
+  it('la masa que se va es la que predice la ecuación', () => {
+    for (const g of [0.5, 0.9, 1.4, 2]) {
+      const r = bake(g);
+      expect([r.slips, r.ready]).toEqual([[], true]);
+      expect(r.lost).toBeCloseTo(r.soda * GONE, 6);
+      expect(Math.abs(r.result! - 1)).toBeLessThan(0.07);
+      close(r);
+      expect(r.rightCalculations).toBe(3);
+    }
+    const raw = bake(1.5, 6);
+    expect([raw.slips, raw.result! < 0.8]).toEqual([['crudo'], true]);
+    close(raw);
+    const hot = bake(1.5, 20, 0);
+    expect([hot.slips, hot.result! > 1.05]).toEqual([['caliente'], true]);
+    close(hot);
+    const r = new BakeRun();
+    expect([r.begin('bicarbonato'), r.begin('mechero'), r.begin('capsula')]).toEqual([false, false, false]);
+  });
+  it('crean los reportes, completos y a medias', async () => {
+    const done = bake(1);
+    close(done);
+    const left = [...(Object.keys(TUBES) as TubeId[]).map((i) => new TubeRun(i)), new TrioRun(), new BakeRun()];
+    for (const r of left) r.finish();
+    for (const r of [done, ...left]) expect((await buildReport(r, 'Ana')).length).toBeGreaterThan(1000);
   });
 });

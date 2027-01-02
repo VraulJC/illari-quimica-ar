@@ -26,6 +26,8 @@ import { talkElectrolysis, talkGalvanic } from './cells-talk';
 import { LiquidRun, type SolidId, SolidRun } from './density';
 import { type FlameId, FlameRun } from './flame';
 import { talkFlame } from './flame-talk';
+import { BakeRun, TrioRun, type TubeId, TubeRun } from './types';
+import { talkBake, talkTrio, talkTube } from './types-talk';
 import { InkRun, MilkRun, StillRun } from './still';
 import { talkInk, talkMilk, talkStill } from './still-talk';
 import { type BottleId, BottleRun, WoolRun } from './mass';
@@ -278,6 +280,7 @@ const newBenches = () => {
     leyes: item === 'graham' ? new GrahamRun(mode) : new MolarRun(mode),
     soluciones: item === 'dilucion' || item === 'naoh' ? new SolutionRun(item, mode) : new SolubilityRun(mode),
     cinetica: new KineticsRun(activity === 'cinetica' ? item as KineticsId : 'concentracion', mode),
+    tipos: activity !== 'tipos' ? new TubeRun('redox', mode) : item === 'trio' ? new TrioRun(mode) : item === 'masa' ? new BakeRun(mode) : new TubeRun(item as TubeId, mode),
     separar: item === 'leche' ? new MilkRun(mode) : activity === 'separar' && item === 'alcohol' ? new StillRun(mode) : new InkRun(mode),
     llama: new FlameRun(activity === 'llama' ? item as FlameId : 'aire', mode),
     masa: activity === 'masa' && item === 'lana' ? new WoolRun(mode) : new BottleRun(activity === 'masa' ? item as BottleId : 'azucar', mode),
@@ -301,7 +304,7 @@ function restart(): void {
 }
 
 let renderer: WebGLRenderer | null = null;
-const stages: Partial<Record<ActivityId | 'graham' | `soluciones-${string}` | `cinetica-${string}` | `titulacion-${string}` | `equilibrio-${string}` | `electroquimica-${string}` | `densidad-${string}` | `masa-${string}` | `llama-${string}` | `separar-${string}`, Stage>> = {};
+const stages: Partial<Record<ActivityId | 'graham' | `soluciones-${string}` | `cinetica-${string}` | `titulacion-${string}` | `equilibrio-${string}` | `electroquimica-${string}` | `densidad-${string}` | `masa-${string}` | `llama-${string}` | `separar-${string}` | `tipos-${string}`, Stage>> = {};
 /** Escena en uso. */
 let lab: Stage | null = null;
 let tracker: HandTracker | null = null;
@@ -393,6 +396,13 @@ async function loadStage(id: ActivityId): Promise<Stage> {
     const { item } = benches.llama;
     // Las placas de las incógnitas cambian en cada práctica: las pone la propia escena.
     return (stages[`llama-${item}`] ??= new FlameLab(renderer, () => benches.llama));
+  }
+  if (id === 'tipos') {
+    const { BakeLab, TrioLab, TubeLab } = await import('./typeslab');
+    const { tipos: run } = benches;
+    if (run instanceof TrioRun) return (stages['tipos-trio'] ??= new TrioLab(renderer, () => benches.tipos as TrioRun));
+    if (run instanceof BakeRun) return (stages['tipos-masa'] ??= new BakeLab(renderer, () => benches.tipos as BakeRun));
+    return (stages[`tipos-${run.item}`] ??= new TubeLab(renderer, () => benches.tipos as TubeRun));
   }
   if (id === 'separar') {
     const { InkLab, MilkLab, StillLab } = await import('./stilllab');
@@ -777,6 +787,10 @@ function talk(): Talk {
   if (activity === 'leyes') return talkLaw(benches.leyes, context);
   if (activity === 'cinetica') return talkKinetics(benches.cinetica, context);
   if (activity === 'llama') return talkFlame(benches.llama, context);
+  if (activity === 'tipos') {
+    const { tipos: run } = benches;
+    return run instanceof TrioRun ? talkTrio(run, context) : run instanceof BakeRun ? talkBake(run, context) : talkTube(run, context);
+  }
   if (activity === 'separar') {
     const { separar: run } = benches;
     return run instanceof InkRun ? talkInk(run, context) : run instanceof MilkRun ? talkMilk(run, context) : talkStill(run, context);

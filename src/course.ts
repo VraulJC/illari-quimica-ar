@@ -4,7 +4,7 @@ import type { Mode } from './materials';
 import { EXERCISES } from './mixture';
 import { REACTIONS } from './precipitation';
 
-export type ActivityId = 'materiales' | 'mezcla' | 'precipitados' | 'gases' | 'acidos' | 'calor' | 'leyes' | 'soluciones' | 'cinetica' | 'titulacion' | 'equilibrio' | 'electroquimica' | 'densidad' | 'masa' | 'llama' | 'separar';
+export type ActivityId = 'materiales' | 'mezcla' | 'precipitados' | 'gases' | 'acidos' | 'calor' | 'leyes' | 'soluciones' | 'cinetica' | 'titulacion' | 'equilibrio' | 'electroquimica' | 'densidad' | 'masa' | 'llama' | 'separar' | 'tipos';
 
 /** Lo que se hace en una mesa. */
 export interface Experiment {
@@ -170,6 +170,16 @@ export const LABS: Laboratory[] = [
       { name: 'Alcohol recuperado', about: 'Destila 60 mL y calcula cuánto alcohol recuperas.', mode: 'avanzado', item: 'alcohol' },
     ],
   },
+  {
+    id: 'tipos', title: 'Tipos de reacciones', short: 'Reacciones', about: 'Mira qué cambia y di de qué tipo es cada reacción.',
+    experiments: [
+      { name: 'Dos que se unen', about: 'Calienta aluminio con azufre.', mode: 'basico', item: 'combinacion' },
+      { name: 'Uno que se rompe', about: 'Calienta bicarbonato y prueba el gas que sale.', mode: 'basico', item: 'descomposicion' },
+      { name: 'Un metal que desaparece', about: 'Echa aluminio en NaOH y prueba el gas que sale.', mode: 'basico', item: 'redox' },
+      { name: 'Tres tubos, tres tipos', about: 'Haz reaccionar cada uno y clasifícalo, sin pistas.', mode: 'avanzado', item: 'trio' },
+      { name: 'Masa que se va al aire', about: 'Mide cuánto bicarbonato se descompone.', mode: 'avanzado', item: 'masa' },
+    ],
+  },
 ];
 
 /** Los experimentos de un laboratorio en esa modalidad, por su posición en la lista completa. */
@@ -186,7 +196,7 @@ export const numberOf = (lab: number, experiment: number): number => {
 
 /** Claves de cuando se completaba un nivel entero, para no perder ese avance. */
 const OLD_KEYS: Record<ActivityId, string> = {
-  materiales: 'illari.materiales', mezcla: 'illari.mezcla', precipitados: 'illari.precipitados', gases: 'illari.gases', acidos: 'illari.nivel1', calor: 'illari.calor', leyes: 'illari.leyes', soluciones: 'illari.soluciones', cinetica: 'illari.cinetica', titulacion: 'illari.titulacion', equilibrio: 'illari.equilibrio', electroquimica: 'illari.electroquimica', densidad: 'illari.densidad', masa: 'illari.masa', llama: 'illari.llama', separar: 'illari.separar',
+  materiales: 'illari.materiales', mezcla: 'illari.mezcla', precipitados: 'illari.precipitados', gases: 'illari.gases', acidos: 'illari.nivel1', calor: 'illari.calor', leyes: 'illari.leyes', soluciones: 'illari.soluciones', cinetica: 'illari.cinetica', titulacion: 'illari.titulacion', equilibrio: 'illari.equilibrio', electroquimica: 'illari.electroquimica', densidad: 'illari.densidad', masa: 'illari.masa', llama: 'illari.llama', separar: 'illari.separar', tipos: 'illari.tipos',
 };
 const key = (id: ActivityId, experiment: number) => `illari.hecho.${id}.${experiment + 1}`;
 

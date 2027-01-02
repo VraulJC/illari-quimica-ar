@@ -14,7 +14,7 @@ const MIXED = new THREE.Color(0xe9e2d4);
 const SAND = new THREE.Color(0xc8a063);
 const { smoothstep, lerp } = THREE.MathUtils;
 
-function buildTripod(height: number): THREE.Group {
+export function buildTripod(height: number): THREE.Group {
   const metal = new THREE.MeshStandardMaterial({ color: 0x565a63, metalness: 0.8, roughness: 0.4 });
   const tripod = new THREE.Group();
   const ring = mesh(new THREE.TorusGeometry(0.27, 0.018, 10, 48).rotateX(Math.PI / 2), metal);

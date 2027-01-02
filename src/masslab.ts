@@ -16,7 +16,7 @@ const slots = FATES.map(({ id, name }, i) => ({ id, name, column: i - 1 }));
 const WHITE = new THREE.Color(0xffffff);
 
 /** Cuaderno de pie, con las masas anotadas. */
-class Notebook {
+export class Notebook {
   readonly object = new THREE.Group();
   private readonly canvas = document.createElement('canvas');
   private readonly map: THREE.CanvasTexture;
@@ -290,7 +290,7 @@ function buildTweezers(): THREE.Group {
 }
 
 /** Fósforo largo con la cabeza en el origen. */
-function buildMatch(): { object: THREE.Group; flame: THREE.Group } {
+export function buildMatch(): { object: THREE.Group; flame: THREE.Group } {
   const stick = mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.84, 8), new THREE.MeshStandardMaterial({ color: 0xd9b27a, roughness: 0.8 }));
   stick.position.y = 0.42;
   const head = mesh(new THREE.SphereGeometry(0.036, 14, 12), new THREE.MeshStandardMaterial({ color: 0xb3261e, roughness: 0.7 }));
