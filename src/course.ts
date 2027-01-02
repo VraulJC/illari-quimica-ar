@@ -4,7 +4,7 @@ import type { Mode } from './materials';
 import { EXERCISES } from './mixture';
 import { REACTIONS } from './precipitation';
 
-export type ActivityId = 'materiales' | 'mezcla' | 'precipitados' | 'gases' | 'acidos' | 'calor' | 'leyes' | 'soluciones' | 'cinetica' | 'titulacion' | 'equilibrio' | 'electroquimica' | 'densidad' | 'masa' | 'llama' | 'separar' | 'tipos' | 'precision' | 'estados';
+export type ActivityId = 'materiales' | 'mezcla' | 'precipitados' | 'gases' | 'acidos' | 'calor' | 'leyes' | 'soluciones' | 'cinetica' | 'titulacion' | 'equilibrio' | 'electroquimica' | 'densidad' | 'masa' | 'llama' | 'separar' | 'tipos' | 'precision' | 'estados' | 'mol';
 
 /** Lo que se hace en una mesa. */
 export interface Experiment {
@@ -200,6 +200,15 @@ export const LABS: Laboratory[] = [
       { name: 'Hervir con menos presión', about: 'Haz hervir agua tibia sacando el aire.', mode: 'avanzado', item: 'presion' },
     ],
   },
+  {
+    id: 'mol', title: 'El mol', short: 'El mol', about: '¿Cómo contamos átomos y moléculas?',
+    experiments: [
+      { name: 'Contar pesando', about: 'Averigua cuántos clips hay sin contarlos.', mode: 'basico', item: 'clips' },
+      { name: 'Un mol de cada cosa', about: 'Pesa 1 mol de agua, de azufre y de hierro.', mode: 'basico', item: 'moles' },
+      { name: 'El agua escondida', about: 'Saca el agua de un cristal azul y halla su fórmula.', mode: 'avanzado', item: 'hidrato' },
+      { name: 'La fórmula de un óxido', about: 'Quema magnesio y cuenta cuánto oxígeno tomó.', mode: 'avanzado', item: 'oxido' },
+    ],
+  },
 ];
 
 /** Los experimentos de un laboratorio en esa modalidad, por su posición en la lista completa. */
@@ -216,7 +225,7 @@ export const numberOf = (lab: number, experiment: number): number => {
 
 /** Claves de cuando se completaba un nivel entero, para no perder ese avance. */
 const OLD_KEYS: Record<ActivityId, string> = {
-  materiales: 'illari.materiales', mezcla: 'illari.mezcla', precipitados: 'illari.precipitados', gases: 'illari.gases', acidos: 'illari.nivel1', calor: 'illari.calor', leyes: 'illari.leyes', soluciones: 'illari.soluciones', cinetica: 'illari.cinetica', titulacion: 'illari.titulacion', equilibrio: 'illari.equilibrio', electroquimica: 'illari.electroquimica', densidad: 'illari.densidad', masa: 'illari.masa', llama: 'illari.llama', separar: 'illari.separar', tipos: 'illari.tipos', precision: 'illari.precision', estados: 'illari.estados',
+  materiales: 'illari.materiales', mezcla: 'illari.mezcla', precipitados: 'illari.precipitados', gases: 'illari.gases', acidos: 'illari.nivel1', calor: 'illari.calor', leyes: 'illari.leyes', soluciones: 'illari.soluciones', cinetica: 'illari.cinetica', titulacion: 'illari.titulacion', equilibrio: 'illari.equilibrio', electroquimica: 'illari.electroquimica', densidad: 'illari.densidad', masa: 'illari.masa', llama: 'illari.llama', separar: 'illari.separar', tipos: 'illari.tipos', precision: 'illari.precision', estados: 'illari.estados', mol: 'illari.mol',
 };
 const key = (id: ActivityId, experiment: number) => `illari.hecho.${id}.${experiment + 1}`;
 

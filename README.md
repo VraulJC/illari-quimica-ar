@@ -36,6 +36,7 @@ En básico se ven los experimentos cortos, con pistas; en avanzado, la práctica
 17. **Tipos de reacciones**: listo. Se ve una combinación, una descomposición y una óxido-reducción, y se guarda cada tubo según su tipo. En avanzado se clasifican tres reacciones sin pistas y se mide cuánta masa pierde el bicarbonato al calentarlo.
 18. **Precisión y exactitud**: listo. Se pesa lo mismo varias veces, se corrige una balanza que no parte de cero y se miden 25 mL con vaso, probeta y pipeta. En avanzado se clasifican tres balanzas y se calcula el error relativo.
 19. **Estados de la materia**: listo. Curva de calentamiento del agua, partículas de hielo, agua y vapor, y sublimación del yodo. En avanzado se identifica un sólido por su punto de fusión y se hace hervir agua tibia con una bomba de vacío.
+20. **El mol**: listo. Se cuentan clips pesándolos y se pesa un mol de tres sustancias. En avanzado se hallan dos fórmulas: la de un cristal con agua y la del óxido de magnesio.
 
 ## Cómo enseña
 

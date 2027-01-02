@@ -7,6 +7,7 @@ import { LiquidRun, SolidRun, STUFF } from '../src/density';
 import { BottleRun, gasOf, WoolRun } from '../src/mass';
 import { FlameRun, METALS, type PlaceId } from '../src/flame';
 import { boil, InkRun, INKS, MilkRun, StillRun } from '../src/still';
+import { CASES, CLIP_RACK, ClipRun, FORMULA_RACK, type FormulaItem, FormulaRun, MOLAR_RACK, MolarRun as MoleRun, MOLARS } from '../src/mole';
 import { CURVE_RACK, CurveRun, curve, IODINE_RACK, IodineRun, LENS_RACK, LensRun, MELT_RACK, MeltRun, PHASES, VACUUM_RACK, VacuumRun } from '../src/states';
 import { MARK_ML, type Spot as Seat, VESSELS, type VesselId, VOLUME_RACK, VolumeRun, WEIGH_RACK, WeighRun } from '../src/precision';
 import { BakeRun, GONE, type Place, TrioRun, TRIO_RACK, TUBES, type TubeId, TubeRun } from '../src/types';
@@ -2312,5 +2313,97 @@ describe('estados de la materia', () => {
     const done = melt(8, 0.1);
     close(done);
     for (const r of [done, ...left]) expect((await buildReport(r, 'Ana')).length).toBeGreaterThan(1000);
+  });
+});
+
+describe('el mol', () => {
+  type Any = ClipRun | MoleRun | FormulaRun;
+  const go = (r: Any, tool: string, until: () => boolean = () => false) => {
+    expect([tool, r.begin(tool as never), r.message]).toEqual([tool, true, r.message]);
+    for (let i = 0; i < 6000 && r.active && !until(); i++) r.tick(0.02);
+    if (r.active) r.end();
+  };
+  const close = (r: Any) => {
+    for (const p of r.products) expect(r.store(p as never, p as never)).toBe(true);
+    if (r.mode === 'avanzado') r.calculate();
+    while (r.calculation) {
+      const { question, options } = r.calculation;
+      expect([question, options.length, new Set(options.map((o) => o.text)).size]).toEqual([question, 3, 3]);
+      r.answer(options.find((o) => o.correct)!);
+    }
+    expect(r.complete).toBe(true);
+  };
+  const refuses = (r: Any, tools: string[]) => { for (const t of tools) expect([t, r.begin(t as never), r.message.length > 5]).toEqual([t, false, true]); };
+  const find = (item: FormulaItem, mass: number, { minutes = 14, cool = 8, lid = true } = {}) => {
+    const r = new FormulaRun(item);
+    go(r, 'cuaderno');
+    go(r, 'muestra', () => r.sample >= mass);
+    for (const t of ['cuaderno', 'recipiente']) go(r, t);
+    if (item === 'oxido' && lid) go(r, 'tapa');
+    go(r, 'mechero', () => r.minutes >= minutes);
+    for (let i = 0; i < cool * 50; i++) r.tick(0.02);
+    for (const t of ['recipiente', 'cuaderno']) go(r, t);
+    expect(r.ready).toBe(true);
+    return r;
+  };
+
+  it('el montón se cuenta con dos pesadas', () => {
+    for (let n = 0; n < 40; n++) {
+      const r = new ClipRun();
+      refuses(r, CLIP_RACK.slice(1));
+      go(r, 'diez');
+      go(r, 'monton');
+      expect(Math.round((r.noted.monton! / r.noted.diez!) * 10)).toBe(r.count);
+      expect(r.store(r.pile, r.pile === 'c50' ? 'c100' : 'c50')).toBe(false);
+      close(r);
+    }
+  });
+  it('se pesa un mol de cada sustancia, en cualquier orden', () => {
+    const r = new MoleRun();
+    refuses(r, MOLAR_RACK.slice(3));
+    go(r, 'hierro', () => r.amount.hierro > 0.4);
+    expect(r.step).toBe(0);
+    for (const m of [...MOLARS].reverse()) { go(r, m); if (!r.ready) refuses(r, [m]); }
+    expect(MOLARS.map((m) => r.mass(m))).toEqual([18.02, 32.06, 55.85]);
+    close(r);
+  });
+  it('con cuidado, las masas dan la fórmula', () => {
+    for (const mass of [0.5, 0.8, 1.3, 2]) {
+      const [blue, white] = [find('hidrato', mass), find('oxido', mass)];
+      expect([blue.slips, white.slips]).toEqual([[], []]);
+      expect(Math.abs(blue.ratio! - 5)).toBeLessThan(0.6);
+      expect(Math.abs(white.ratio! - 1)).toBeLessThan(0.06);
+      for (const r of [blue, white]) { close(r); expect([r.right, r.rightCalculations]).toEqual([true, 3]); }
+    }
+  });
+  it('los errores cambian el resultado', () => {
+    const cases: [FormulaRun, string, boolean][] = [
+      [find('hidrato', 1.5, { minutes: 6 }), 'crudo', false], [find('hidrato', 1.5, { minutes: 24 }), 'quemado', true], [find('hidrato', 1.5, { cool: 0 }), 'caliente', true],
+      [find('oxido', 1.5, { minutes: 6 }), 'crudo', false], [find('oxido', 1.5, { lid: false }), 'humo', false], [find('oxido', 1.5, { cool: 0 }), 'caliente', false],
+    ];
+    for (const [r, slip, more] of cases) {
+      expect([r.item, slip, r.slips, r.ratio! > (r.item === 'hidrato' ? 5 : 1)]).toEqual([r.item, slip, [slip], more]);
+      close(r);
+    }
+    for (const item of Object.keys(CASES) as FormulaItem[]) {
+      for (let minutes = 4; minutes < 24; minutes += 0.5) for (const mass of [0.5, 1.1, 2]) close(find(item, mass, { minutes, lid: minutes % 1 === 0 }));
+      refuses(new FormulaRun(item), FORMULA_RACK);
+    }
+  });
+  it('no se anota un cambio que la balanza no ve', () => {
+    const r = new FormulaRun('oxido');
+    go(r, 'cuaderno');
+    go(r, 'muestra', () => r.sample >= 0.5);
+    for (const t of ['cuaderno', 'recipiente']) go(r, t);
+    go(r, 'mechero', () => r.minutes >= 3);
+    go(r, 'recipiente');
+    refuses(r, ['cuaderno']);
+  });
+  it('crean los reportes, completos y a medias', async () => {
+    const left: Any[] = [new ClipRun(), new MoleRun(), new FormulaRun('hidrato'), new FormulaRun('oxido')];
+    for (const r of left) r.finish();
+    const done = [find('hidrato', 1), find('oxido', 1)];
+    done.forEach(close);
+    for (const r of [...done, ...left]) expect((await buildReport(r, 'Ana')).length).toBeGreaterThan(1000);
   });
 });
