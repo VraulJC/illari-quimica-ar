@@ -3,6 +3,7 @@ import { classify, formatScientific, hydrogenConcentration, indicatorColorName, 
 import { GestureReader, videoToScreen, wrapAngle, type Point } from '../src/gestures';
 import { CHALLENGE, DROPS, hintText, Level1, MAX_HINTS, SUBSTANCES, TARGET_ML } from '../src/level1';
 import { LABS, tables } from '../src/course';
+import { HEATS, type HeatId, HeatRun, heatRack, type HeatToolId } from '../src/heat';
 import { type Direction, type Spot, World } from '../src/world';
 import { COOL_S, GASES, GasRun, type GasToolId } from '../src/gas';
 import { DROPS as TUBE_DROPS, type InstrumentId, Precipitation, REACTIONS } from '../src/precipitation';
@@ -641,6 +642,103 @@ describe('gases', () => {
     const half = run(new GasRun(), ['clorato']);
     half.finish();
     for (const p of [...short, left, bad, half]) expect((await buildReport(p, 'Ana')).length).toBeGreaterThan(1000);
+  });
+});
+
+describe('termoquímica', () => {
+  const use = (h: HeatRun, steps: (HeatToolId | 'medir-zinc')[], amount = 99) => {
+    for (const step of steps) {
+      const tool = step === 'medir-zinc' ? 'termometro' : step;
+      h.probe = step === 'medir-zinc' ? 'tubo' : 'vaso';
+      expect([step, h.begin(tool), h.message]).toEqual([step, true, h.message]);
+      for (let i = 0; i < 6000 && h.active && !h.enough && h.amount(tool as 'agua') < amount; i++) h.tick(0.01, 0.1);
+      h.end();
+    }
+    return h;
+  };
+  const close = (h: HeatRun, correct = true) => {
+    for (const id of h.products) expect(h.store(id, id)).toBe(true);
+    h.calculate();
+    while (h.calculation) h.answer(h.calculation.options.find((o) => o.correct === correct)!);
+    return h;
+  };
+  const heatZinc = (h: HeatRun, seconds = 16) => { for (let t = 0; t < seconds; t += 0.05) h.tick(0.05); return h; };
+  const FULL: Record<HeatId, (h: HeatRun) => HeatRun> = {
+    neutralizacion: (h) => use(h, ['acido', 'termometro', 'base']),
+    disolucion: (h) => use(h, ['agua', 'termometro', 'sal']),
+    metal: (h) => use(heatZinc(use(h, ['agua', 'zinc', 'termometro'])), ['medir-zinc', 'tubo']),
+  };
+
+  it('en básico cada experimento sube o baja la temperatura como debe', () => {
+    for (const { id, pair: [a, b] } of HEATS) {
+      const h = use(new HeatRun(id), [a, 'termometro', b === 'zinc' ? 'tubo' : b, 'termometro']);
+      expect([id, h.ready, h.change > 2, h.change < -2]).toEqual([id, true, id !== 'disolucion', id === 'disolucion']);
+      close(h);
+      expect([h.complete, h.rightCalculations, h.wrong.length]).toEqual([true, 2, 0]);
+    }
+  });
+  it('en básico explica los errores y señala lo que toca', () => {
+    const h = new HeatRun('disolucion');
+    expect([h.begin('amonio'), h.message.includes('agua'), h.reveal]).toEqual([false, true, null]);
+    expect([h.begin('termometro'), h.reveal]).toEqual([false, 'agua']);
+    use(h, ['agua']);
+    expect(h.begin('amonio')).toBe(false);
+    use(h, ['termometro']);
+    expect([h.begin('calcio'), h.message.includes('contrario')]).toEqual([false, true]);
+    use(h, ['amonio', 'termometro']);
+    expect([h.store('absorbe', 'libera'), h.misstored.length]).toEqual([false, 1]);
+  });
+  it('en avanzado, bien hecho, se acerca al valor conocido', () => {
+    for (const { id } of HEATS) {
+      for (let i = 0; i < 60; i++) {
+        const h = use(FULL[id](new HeatRun(id, 'avanzado')), ['tapa', 'bagueta', 'termometro']);
+        expect([id, h.slips]).toEqual([id, []]);
+        expect(Math.abs(h.result! / h.expected - 1)).toBeLessThan(0.1);
+        close(h);
+        for (const c of h.calculations) expect(new Set(c.options.map((o) => o.text)).size).toBe(3);
+        expect([h.complete, h.rightCalculations]).toEqual([true, 3]);
+      }
+    }
+  });
+  it('en avanzado cada error aleja el resultado', () => {
+    for (const { id } of HEATS) {
+      const fixed = () => FULL[id](new HeatRun(id, 'avanzado', () => 0.5));
+      const good = use(fixed(), ['tapa', 'bagueta', 'termometro']);
+      const open = use(fixed(), ['bagueta', 'termometro']);
+      const still = use(fixed(), ['tapa', 'termometro']);
+      expect([open.slips, still.slips]).toEqual([['tapa'], ['agitar']]);
+      for (const bad of [open, still]) expect(Math.abs(bad.change)).toBeLessThan(Math.abs(good.change));
+    }
+    const cold = use(heatZinc(use(new HeatRun('metal', 'avanzado', () => 0.5), ['agua', 'zinc', 'termometro']), 0.5), ['medir-zinc', 'tubo', 'tapa', 'bagueta', 'termometro']);
+    expect(cold.slips).toEqual(['frio']);
+  });
+  it('en avanzado no deja mezclar sin las medidas previas', () => {
+    const h = use(new HeatRun('neutralizacion', 'avanzado'), ['acido']);
+    expect([h.begin('base'), h.begin('tapa'), h.begin('bagueta'), h.begin('agua')]).toEqual([false, false, false, false]);
+    const m = use(new HeatRun('metal', 'avanzado'), ['agua', 'zinc', 'termometro']);
+    expect(m.begin('tubo')).toBe(false);
+  });
+  it('limita el reactivo que se acaba primero', () => {
+    const h = use(new HeatRun('neutralizacion', 'avanzado', () => 0.5), ['acido'], 20);
+    use(h, ['termometro', 'base', 'tapa', 'bagueta', 'termometro']);
+    expect([h.amount('acido'), h.amount('base'), h.reacted]).toEqual([20, 50, 16]);
+    expect(Math.abs(h.result! / h.expected - 1)).toBeLessThan(0.1);
+  });
+  it('el estante tiene todo lo que pide cada experimento', () => {
+    for (const mode of ['basico', 'avanzado'] as const) for (const { id } of HEATS) {
+      const h = new HeatRun(id, mode);
+      const rack = heatRack(h);
+      expect(new Set(rack).size).toBe(6);
+      for (const need of h.task.pair) if (mode === 'avanzado' || need !== 'zinc') expect(rack).toContain(need);
+    }
+  });
+  it('crea los reportes, completos y a medias', async () => {
+    for (const { id, pair: [a] } of HEATS) for (const mode of ['basico', 'avanzado'] as const) {
+      const half = use(new HeatRun(id, mode), [a]);
+      half.finish();
+      expect((await buildReport(half, 'Ana')).length).toBeGreaterThan(1000);
+      if (mode === 'avanzado') expect((await buildReport(close(use(FULL[id](new HeatRun(id, mode)), ['termometro']), false), 'Ana')).length).toBeGreaterThan(1000);
+    }
   });
 });
 

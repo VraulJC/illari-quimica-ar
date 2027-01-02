@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { Bubbles, buildFlame, buildSolid, buildStand, CLEAR, grains, type Pose, type Solid, type Tool, WATERY, WorkBench, Z } from './bench';
+import { Bubbles, buildFlame, buildSolid, buildStand, buildTube, CLEAR, type Fill, grains, type Pose, type Solid, type Tool, WATERY, WorkBench, Z } from './bench';
 import { buildPlate } from './equipment';
-import { Beaker, Bottle, glassShell, mesh, v2 } from './glassware';
+import { Beaker, Bottle, mesh } from './glassware';
 import { GAS_PRODUCTS, GAS_RACKS, gasPlate, type GasRun, type GasToolId, isSubstance, type SubstanceId, SUBSTANCES } from './gas';
 
 // Medidas sobre la mesa, desde su superficie.
@@ -22,20 +22,6 @@ const SALTY = new THREE.Color(0xd9dde3);
 const BULK: Partial<Record<SubstanceId, number>> = { clorato: 1.2, manganeso: 0.5, bicarbonato: 1, zinc: 0.8 };
 
 const { lerp, smoothstep } = THREE.MathUtils;
-
-type Fill = THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
-
-/** Tubo de ensayo con el origen en su base y un contenido que se escala en altura. */
-function buildTube(radius: number, height: number): { object: THREE.Group; fill: Fill } {
-  const object = new THREE.Group();
-  const wall = [[0, 0], [radius * 0.6, 0.02], [radius * 0.92, 0.08], [radius, 0.15], [radius, height - 0.03], [radius * 1.16, height], [radius * 1.08, height + 0.006], [radius * 0.91, height - 0.03]];
-  const fill = mesh(
-    new THREE.LatheGeometry(v2([[0, 0], [radius * 0.55, 0.02], [radius * 0.86, 0.09], [radius * 0.9, 0.16], [radius * 0.9, 1], [0, 1]]), 40),
-    new THREE.MeshStandardMaterial({ color: WATERY, transparent: true, opacity: 0.45, roughness: 0.12, depthWrite: false }), 3) as Fill;
-  fill.position.y = 0.025;
-  object.add(fill, ...glassShell(new THREE.LatheGeometry(v2(wall), 48)));
-  return { object, fill };
-}
 
 const rubber = () => new THREE.MeshStandardMaterial({ color: 0xb5683a, roughness: 0.7 });
 

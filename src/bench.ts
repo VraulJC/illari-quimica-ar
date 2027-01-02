@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { buildEquipment, buildPlate } from './equipment';
-import { BOTTLE_HALF, type Bottle, bringForward, buildBench, buildShelf, mesh, paint, setupLight, Stream, v2 } from './glassware';
+import { BOTTLE_HALF, type Bottle, bringForward, buildBench, buildShelf, glassShell, mesh, paint, setupLight, Stream, v2 } from './glassware';
 import { Stage, type Frame } from './stage';
 
 export const COLUMN = 1.32;
@@ -146,6 +146,20 @@ export function buildFlame(wood = false): THREE.Group {
   cone(0.045, 0.17, wood ? 0xffe9a0 : 0x9fe4ff, 0.9);
   flame.visible = false;
   return flame;
+}
+
+export type Fill = THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
+
+/** Tubo de ensayo con el origen en su base y un contenido que se escala en altura. */
+export function buildTube(radius: number, height: number): { object: THREE.Group; fill: Fill } {
+  const object = new THREE.Group();
+  const wall = [[0, 0], [radius * 0.6, 0.02], [radius * 0.92, 0.08], [radius, 0.15], [radius, height - 0.03], [radius * 1.16, height], [radius * 1.08, height + 0.006], [radius * 0.91, height - 0.03]];
+  const fill = mesh(
+    new THREE.LatheGeometry(v2([[0, 0], [radius * 0.55, 0.02], [radius * 0.86, 0.09], [radius * 0.9, 0.16], [radius * 0.9, 1], [0, 1]]), 40),
+    new THREE.MeshStandardMaterial({ color: WATERY, transparent: true, opacity: 0.45, roughness: 0.12, depthWrite: false }), 3) as Fill;
+  fill.position.y = 0.025;
+  object.add(fill, ...glassShell(new THREE.LatheGeometry(v2(wall), 48)));
+  return { object, fill };
 }
 
 /** Montón de polvo o granos. */
@@ -395,6 +409,11 @@ export abstract class WorkBench<P extends BenchPractice> extends Stage {
   get holding(): boolean { return this.held !== null; }
 
   move(x: number, y: number): void { if (this.held) Object.assign(this.held, { x, y }); }
+
+  /** Punto de la mano, si tiene algo. */
+  protected get handAt(): THREE.Vector3 | null { return this.held && this.handPoint(this.held); }
+  /** Lo que se lleva cambió de recipiente: se juzga otra vez. */
+  protected retarget(): void { if (this.held) Object.assign(this.held, { dwell: 0, judged: false }); }
 
   /** Punto de la mano, medido desde la mesa. */
   private handPoint({ x, y }: Held): THREE.Vector3 { return this.toWorld(x, y, Z).sub(this.bench.position); }

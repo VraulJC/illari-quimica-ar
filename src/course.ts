@@ -1,16 +1,17 @@
 import { GASES } from './gas';
+import { HEATS } from './heat';
 import type { Mode } from './materials';
 import { EXERCISES } from './mixture';
 import { REACTIONS } from './precipitation';
 
-export type ActivityId = 'materiales' | 'mezcla' | 'precipitados' | 'gases' | 'acidos';
+export type ActivityId = 'materiales' | 'mezcla' | 'precipitados' | 'gases' | 'acidos' | 'calor';
 
 /** Lo que se hace en una mesa. */
 export interface Experiment {
   name: string;
   about: string;
   mode: Mode;
-  /** Cuál de los ejercicios cortos es; sin esto, la mesa tiene la práctica entera. */
+  /** Cuál es, si la práctica tiene varias; sin esto, es la práctica entera. */
   item?: string;
   /** Es la misma práctica en las dos modalidades. */
   always?: boolean;
@@ -61,6 +62,15 @@ export const LABS: Laboratory[] = [
     id: 'acidos', title: 'Ácidos y bases', short: 'Ácidos y bases', about: 'Predice si una sustancia es ácida, neutra o básica y compruébalo.',
     experiments: [{ name: 'Indicador universal', about: 'Seis sustancias y un indicador de color.', mode: 'basico', always: true }],
   },
+  {
+    id: 'calor', title: 'Termoquímica', short: 'Termoquímica', about: 'Mide el calor que libera o absorbe un proceso.',
+    experiments: [
+      ...guided(HEATS, 'Mide la temperatura antes y después, con pistas.'),
+      { name: 'Calor de neutralización', about: 'HCl con NaOH en el calorímetro, sin pistas y con cálculos.', mode: 'avanzado', item: 'neutralizacion' },
+      { name: 'Calor de disolución', about: 'NaCl en agua, sin pistas y con cálculos.', mode: 'avanzado', item: 'disolucion' },
+      { name: 'Calor específico del zinc', about: 'Zinc caliente en agua, sin pistas y con cálculos.', mode: 'avanzado', item: 'metal' },
+    ],
+  },
   { title: 'Concentraciones', short: 'Concentraciones', about: 'Prepara soluciones y calcula su molaridad al diluirlas.', experiments: [] },
   { title: 'Titulación', short: 'Titulación', about: 'Mide la concentración de un ácido con una base.', experiments: [] },
   { title: 'Equilibrio ácido-base', short: 'Equilibrio', about: 'Trabaja con Ka, pKa y soluciones amortiguadoras.', experiments: [] },
@@ -80,7 +90,7 @@ export const numberOf = (lab: number, experiment: number): number => {
 
 /** Claves de cuando se completaba un nivel entero, para no perder ese avance. */
 const OLD_KEYS: Record<ActivityId, string> = {
-  materiales: 'illari.materiales', mezcla: 'illari.mezcla', precipitados: 'illari.precipitados', gases: 'illari.gases', acidos: 'illari.nivel1',
+  materiales: 'illari.materiales', mezcla: 'illari.mezcla', precipitados: 'illari.precipitados', gases: 'illari.gases', acidos: 'illari.nivel1', calor: 'illari.calor',
 };
 const key = (id: ActivityId, experiment: number) => `illari.hecho.${id}.${experiment + 1}`;
 

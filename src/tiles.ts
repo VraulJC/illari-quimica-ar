@@ -188,6 +188,12 @@ function gasKit(p: Painter, x: number, y: number, color: string): void {
   p.rect(x + 7, y - 13, 9, 1, '#c8662b').rect(x + 15, y - 13, 1, 8, '#c8662b').rect(x + 12, y - 8, 10, 8, GLASS).rect(x + 13, y - 6, 8, 5, '#8cc3e6');
 }
 
+/** Vaso de tecnopor con su termómetro. */
+function cup(p: Painter, x: number, y: number, liquid: string, heat: string): void {
+  p.block(x, y - 11, 14, 11, '#f4f4f0').rect(x + 3, y - 6, 8, 4, liquid);
+  p.rect(x + 8, y - 20, 2, 15, '#fff').rect(x + 8, y - 14, 2, 9, heat);
+}
+
 /** Lo que hay sobre la mesa de cada experimento, por laboratorio. */
 const ON_TABLE: Record<string, (p: Painter, x: number, y: number) => void> = {
   '00': (p, x, y) => { flask(p, x + 3, y, '#cfe4ee'); beaker(p, x + 17, y, '#cfe4ee'); tubes(p, x + 30, y, ['#cfe4ee', '#cfe4ee']); flask(p, x + 45, y, '#cfe4ee'); },
@@ -205,6 +211,12 @@ const ON_TABLE: Record<string, (p: Painter, x: number, y: number) => void> = {
   '32': (p, x, y) => { gasKit(p, x + 5, y, '#9aa4b2'); flask(p, x + 42, y, '#dbe9ee'); },
   '33': (p, x, y) => { burner(p, x + 4, y); gasKit(p, x + 14, y, '#f0e6e6'); p.block(x + 42, y - 6, 16, 6, '#8d98aa').rect(x + 45, y - 4, 10, 2, '#a8e6b0').rect(x + 44, y - 8, 12, 2, METAL); },
   '40': (p, x, y) => ['#d9503f', '#eda033', '#f0d24a', '#57ad57', '#3f7fd0', '#8457b8'].forEach((c, i) => beaker(p, x + 2 + i * 10, y, c)),
+  '50': (p, x, y) => { flask(p, x + 4, y, '#dbe9ee'); cup(p, x + 24, y, '#8cc3e6', '#d9503f'); flask(p, x + 45, y, '#dbe9ee'); },
+  '51': (p, x, y) => { dish(p, x + 4, y, '#fff'); cup(p, x + 24, y, '#a8d8f0', '#3f7fd0'); beaker(p, x + 46, y, '#8cc3e6'); },
+  '52': (p, x, y) => { burner(p, x + 6, y); cup(p, x + 26, y, '#8cc3e6', '#d9503f'); dish(p, x + 44, y, '#9aa4b2'); },
+  '53': (p, x, y) => { flask(p, x + 3, y, '#dbe9ee'); cup(p, x + 20, y, '#8cc3e6', '#d9503f'); flask(p, x + 37, y, '#dbe9ee'); beaker(p, x + 50, y, '#cfe4ee'); },
+  '54': (p, x, y) => { dish(p, x + 2, y, '#fff'); cup(p, x + 22, y, '#a8d8f0', '#3f7fd0'); beaker(p, x + 42, y, '#8cc3e6'); },
+  '55': (p, x, y) => { burner(p, x + 4, y); tubes(p, x + 16, y, ['#9aa4b2', '#9aa4b2']); cup(p, x + 38, y, '#8cc3e6', '#d9503f'); },
 };
 /** De dónde salen burbujas en cada mesa: posición y color. */
 export const BUBBLES: Record<string, [number, string]> = {

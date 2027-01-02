@@ -15,6 +15,8 @@ import { Campus } from './campus';
 import { type ActivityId, isDone, LABS, markDone, numberOf, progressText, tables } from './course';
 import { type GasId, GasRun } from './gas';
 import { talkGas } from './gas-talk';
+import { type HeatId, HeatRun } from './heat';
+import { talkHeat } from './heat-talk';
 import { type ExerciseId, Mixture } from './mixture';
 import { talkMixture } from './mixture-talk';
 import { Precipitation, type ReactionId } from './precipitation';
@@ -251,6 +253,7 @@ const newBenches = () => {
     mezcla: new Mixture(activity === 'mezcla' ? item as ExerciseId : null),
     precipitados: new Precipitation(activity === 'precipitados' ? item as ReactionId : null),
     gases: new GasRun(activity === 'gases' ? item as GasId : null),
+    calor: new HeatRun(activity === 'calor' ? item as HeatId : undefined, mode),
   };
 };
 let benches = newBenches();
@@ -326,6 +329,10 @@ async function loadStage(id: ActivityId): Promise<Stage> {
   if (id === 'gases') {
     const { GasLab } = await import('./gaslab');
     return (stages[id] ??= new GasLab(renderer, () => benches.gases));
+  }
+  if (id === 'calor') {
+    const { HeatLab } = await import('./heatlab');
+    return (stages[id] ??= new HeatLab(renderer, () => benches.calor));
   }
   const { Storeroom } = await import('./storeroom');
   return (stages[id] ??= new Storeroom(renderer, () => sorting));
@@ -672,6 +679,7 @@ function talk(): Talk {
   if (activity === 'mezcla') return talkMixture(benches.mezcla, context);
   if (activity === 'precipitados') return talkPrecipitation(benches.precipitados, context);
   if (activity === 'gases') return talkGas(benches.gases, context);
+  if (activity === 'calor') return talkHeat(benches.calor, context);
   if (activity === 'materiales') return talkSorting();
   const { current, phase } = level;
   const count = level.tested.length;

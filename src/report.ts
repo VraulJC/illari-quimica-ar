@@ -1,11 +1,12 @@
 import { MATERIALS, MODE_NAMES, QUESTION, type Mode, Sorting } from './materials';
 import { FAULTS, percent, Mixture, TOOLS, toolName, type Composition, type ProductId, type ToolId } from './mixture';
 import { GAS_SLIPS, GasRun, gasToolName } from './gas';
+import { degrees, HEAT_SLIPS, type HeatToolId, FLOWS, HeatRun, heatToolName, REAGENTS as HEAT_REAGENTS } from './heat';
 import { grams, mmol, number, type Practice as Exercise, percent as portion, type Routine, summary } from './practice';
 import { instrumentName, Precipitation, REAGENTS, SLIPS, type InstrumentId, type OutcomeId } from './precipitation';
 import { BAD, formatDate, formatDuration, GOOD, GREY, plural, Sheet, type Cell } from './sheet';
 
-type Practice = Sorting | Mixture | Precipitation | GasRun;
+type Practice = Sorting | Mixture | Precipitation | GasRun | HeatRun;
 
 const BLANK = '______________________________';
 
@@ -135,11 +136,22 @@ const gasExercise = (run: GasRun, ...rest: [string, Date, Uint8Array?]) => exerc
   product: (id) => run.productName(id as 'gas'),
 }, ...rest);
 
+const heatExercise = (run: HeatRun, ...rest: [string, Date, Uint8Array?]) => exerciseReport(run, {
+  title: `Termoquímica: ${run.task.name.toLowerCase()}`,
+  questions: run.task.concepts.length,
+  tool: (id) => heatToolName(id as HeatToolId),
+  product: (id) => run.productName(id as 'libera'),
+}, ...rest);
+
 interface RoutinePage<T> {
   title: string;
   equation: string;
-  /** Rendimiento de 0 a 1, o null si no se llegó a pesar. */
-  yielded: number | null;
+  /** Lo que se buscaba y su nombre. */
+  figure: [string, string];
+  /** Se llegó a la última medida. */
+  measured: boolean;
+  /** Nombre de cada lugar del estante, si no es el del producto. */
+  slotName?(id: string): string;
   measures: { name: string; value: string; bad?: boolean }[];
   tool(id: T): string;
   /** Errores que alteraron el resultado. */
@@ -148,20 +160,20 @@ interface RoutinePage<T> {
 
 /** Avanzado: el experimento completo, con su rendimiento. */
 async function routineReport<T extends string, P extends string>(
-  run: Routine<T, P>, { title, equation, yielded, measures, tool, slips }: RoutinePage<T>, student: string, date: Date, logo?: Uint8Array,
+  run: Routine<T, P>, { title, equation, figure, measured, slotName, measures, tool, slips }: RoutinePage<T>, student: string, date: Date, logo?: Uint8Array,
 ): Promise<Uint8Array> {
   const sheet = await Sheet.create(title, logo);
   const { wrong, used } = run;
   opening(sheet, run, student, date, run.ready ? 'faltó guardar los productos o calcular'
     : `hizo ${plural(used.length, 'operación', 'operaciones')}, sin completar el experimento`);
   sheet.figures([
-    [yielded === null ? 'Sin pesar' : portion(yielded), 'rendimiento'],
+    figure,
     [run.calculations.length ? `${run.rightCalculations} de ${run.calculations.length}` : 'Sin hacer', 'cálculos correctos'],
     [String(slips.length), slips.length === 1 ? 'error de procedimiento' : 'errores de procedimiento'],
   ]);
   sheet.gap(8);
   sheet.text(equation, { bold: true });
-  if (yielded !== null) {
+  if (measured) {
     sheet.heading('Datos');
     sheet.table([250, 257], ['Medida', 'Valor'], measures.map(({ name, value, bad }): Cell[] => [{ text: name }, { text: value, bold: true, ...(bad ? { color: BAD } : {}) }]));
   }
@@ -171,7 +183,7 @@ async function routineReport<T extends string, P extends string>(
     ...used.map((text, i): Cell[] => [{ text: String(i + 1) }, { text, bold: true }, { text: failed(i) }]),
     ...(failed(used.length) ? [[{ text: '' }, { text: '' }, { text: failed(used.length) }]] : []),
   ]);
-  if (run.stored.size) productsTable(sheet, run.products.map((id) => ({ id, name: run.productName(id), slot: run.stored.get(id) })), (id) => run.productName(id as P));
+  if (run.stored.size) productsTable(sheet, run.products.map((id) => ({ id, name: run.productName(id), slot: run.stored.get(id) })), slotName ?? ((id) => run.productName(id as P)));
   if (slips.length) {
     sheet.heading('Qué alteró el resultado');
     for (const text of slips) sheet.text(text);
@@ -183,10 +195,13 @@ async function routineReport<T extends string, P extends string>(
   return sheet.save();
 }
 
+const yieldFigure = (n: number | null): [string, string] => [n === null ? 'Sin pesar' : portion(n), 'rendimiento'];
+
 const precipitationReport = (run: Precipitation, ...rest: [string, Date, Uint8Array?]) => routineReport(run, {
   title: 'Precipitación y reactivo limitante',
   equation: run.reaction.equation,
-  yielded: run.yielded,
+  figure: yieldFigure(run.yielded),
+  measured: run.yielded !== null,
   measures: [
     ...run.reaction.reagents.map((id) => ({
       name: `${REAGENTS[id].formula} 0,5 M`, value: `${number(run.ml(id), 1)} mL = ${mmol(run.ml(id) * REAGENTS[id].molar)}`,
@@ -204,7 +219,8 @@ const gasReport = (run: GasRun, ...rest: [string, Date, Uint8Array?]) => {
   return routineReport(run, {
     title: 'Gases y rendimiento',
     equation: run.equation,
-    yielded: run.yielded,
+    figure: yieldFigure(run.yielded),
+  measured: run.yielded !== null,
     measures: [
       { name: 'KClO₃', value: mass(run.amount('clorato')) },
       { name: 'MnO₂, catalizador', value: mass(run.amount('manganeso')), bad: run.slips.includes('catalizador') },
@@ -216,6 +232,29 @@ const gasReport = (run: GasRun, ...rest: [string, Date, Uint8Array?]) => {
     ],
     tool: gasToolName,
     slips: run.slips.map((id) => GAS_SLIPS[id].text),
+  }, ...rest);
+};
+
+const heatReport = (run: HeatRun, ...rest: [string, Date, Uint8Array?]) => {
+  const { task, result } = run;
+  const metal = task.id === 'metal';
+  const read = (n: number | null) => (n === null ? 'Sin medir' : degrees(n));
+  return routineReport(run, {
+    title: metal ? 'Calor específico del zinc' : run.salt ? 'Calor de disolución' : 'Calor de neutralización',
+    equation: task.equation ?? 'Calor que cede el zinc = calor que absorbe el agua',
+    figure: [result === null ? 'Sin medir' : run.show(result), metal ? 'calor específico' : 'ΔH'],
+    measured: result !== null,
+    slotName: (id) => FLOWS.find((f) => f.id === id)!.name,
+    measures: [
+      ...task.pair.map((id) => ({ name: HEAT_REAGENTS[id].label ?? `${HEAT_REAGENTS[id].name}, ${HEAT_REAGENTS[id].formula}`, value: `${number(run.amount(id), HEAT_REAGENTS[id].unit === 'mL' ? 0 : 1)} ${HEAT_REAGENTS[id].unit}` })),
+      { name: 'Temperatura antes de mezclar', value: read(run.startT) },
+      ...(metal ? [{ name: 'Temperatura del zinc caliente', value: read(run.hotT), bad: run.slips.includes('frio') }] : []),
+      { name: 'Temperatura después de mezclar', value: read(run.finalT), bad: run.slips.includes('tapa') || run.slips.includes('agitar') },
+      { name: run.change < 0 ? 'Calor que perdió el agua' : 'Calor que absorbió el agua', value: `${number(run.heatJ, 0)} J` },
+      { name: 'Valor conocido', value: run.show(run.expected) },
+    ],
+    tool: heatToolName,
+    slips: run.slips.map((id) => HEAT_SLIPS[id].text),
   }, ...rest);
 };
 
@@ -275,6 +314,7 @@ async function mixtureReport(mix: Mixture, student: string, date: Date, logo?: U
 export function buildReport(practice: Practice, student: string, date = new Date(), logo?: Uint8Array): Promise<Uint8Array> {
   if (practice instanceof Sorting) return sortingReport(practice, student, date, logo);
   if (practice instanceof GasRun) return practice.reaction ? gasExercise(practice, student, date, logo) : gasReport(practice, student, date, logo);
+  if (practice instanceof HeatRun) return (practice.mode === 'basico' ? heatExercise : heatReport)(practice, student, date, logo);
   if (practice instanceof Precipitation) return (practice.mode === 'basico' ? precipitationExercise : precipitationReport)(practice, student, date, logo);
   return (practice.exercise ? mixtureExercise : mixtureReport)(practice, student, date, logo);
 }
@@ -298,7 +338,7 @@ export function reportName(activity: string, student: string, mode: Mode, date: 
 
 export async function reportFile(practice: Practice, student: string, date = new Date()): Promise<File> {
   const bytes = await buildReport(practice, student, date, await loadLogo());
-  const name = reportName(practice instanceof Sorting ? 'materiales' : practice instanceof Mixture ? 'mezclas' : practice instanceof GasRun ? 'gases' : 'precipitacion', student, practice.mode, date);
+  const name = reportName(practice instanceof Sorting ? 'materiales' : practice instanceof Mixture ? 'mezclas' : practice instanceof GasRun ? 'gases' : practice instanceof HeatRun ? 'termoquimica' : 'precipitacion', student, practice.mode, date);
   return new File([bytes as Uint8Array<ArrayBuffer>], name, { type: 'application/pdf' });
 }
 
