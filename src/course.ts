@@ -4,7 +4,7 @@ import type { Mode } from './materials';
 import { EXERCISES } from './mixture';
 import { REACTIONS } from './precipitation';
 
-export type ActivityId = 'materiales' | 'mezcla' | 'precipitados' | 'gases' | 'acidos' | 'calor' | 'leyes' | 'soluciones' | 'cinetica' | 'titulacion' | 'equilibrio' | 'electroquimica' | 'densidad' | 'masa' | 'llama' | 'separar' | 'tipos' | 'precision' | 'estados' | 'mol' | 'ambiente';
+export type ActivityId = 'materiales' | 'mezcla' | 'precipitados' | 'gases' | 'acidos' | 'calor' | 'leyes' | 'soluciones' | 'cinetica' | 'titulacion' | 'equilibrio' | 'electroquimica' | 'densidad' | 'masa' | 'llama' | 'separar' | 'tipos' | 'precision' | 'estados' | 'mol' | 'ambiente' | 'organica';
 
 /** Lo que se hace en una mesa. */
 export interface Experiment {
@@ -219,6 +219,16 @@ export const LABS: Laboratory[] = [
       { name: 'Agua con cobre', about: 'Limpia agua de mina con cal, sin pasarte.', mode: 'avanzado', item: 'cobre' },
     ],
   },
+  {
+    id: 'organica', title: 'Química orgánica y polímeros', short: 'Orgánica', about: '¿Cómo se construyen los materiales de la vida cotidiana?',
+    experiments: [
+      { name: 'Plástico de papa', about: 'Cocina almidón y dobla la lámina que se forma.', mode: 'basico', item: 'papa' },
+      { name: 'De líquido a slime', about: 'Une las cadenas de la cola con bórax.', mode: 'basico', item: 'slime' },
+      { name: 'Aceite que se vuelve jabón', about: 'Haz jabón y comprueba si funciona.', mode: 'basico', item: 'jabon' },
+      { name: 'Fabricar aspirina', about: 'Prepárala, límpiala y calcula el rendimiento.', mode: 'avanzado', item: 'aspirina' },
+      { name: 'El slime justo', about: 'Busca la cantidad de bórax que más lo estira.', mode: 'avanzado', item: 'justo' },
+    ],
+  },
 ];
 
 /** Los experimentos de un laboratorio en esa modalidad, por su posición en la lista completa. */
@@ -235,7 +245,7 @@ export const numberOf = (lab: number, experiment: number): number => {
 
 /** Claves de cuando se completaba un nivel entero, para no perder ese avance. */
 const OLD_KEYS: Record<ActivityId, string> = {
-  materiales: 'illari.materiales', mezcla: 'illari.mezcla', precipitados: 'illari.precipitados', gases: 'illari.gases', acidos: 'illari.nivel1', calor: 'illari.calor', leyes: 'illari.leyes', soluciones: 'illari.soluciones', cinetica: 'illari.cinetica', titulacion: 'illari.titulacion', equilibrio: 'illari.equilibrio', electroquimica: 'illari.electroquimica', densidad: 'illari.densidad', masa: 'illari.masa', llama: 'illari.llama', separar: 'illari.separar', tipos: 'illari.tipos', precision: 'illari.precision', estados: 'illari.estados', mol: 'illari.mol', ambiente: 'illari.ambiente',
+  materiales: 'illari.materiales', mezcla: 'illari.mezcla', precipitados: 'illari.precipitados', gases: 'illari.gases', acidos: 'illari.nivel1', calor: 'illari.calor', leyes: 'illari.leyes', soluciones: 'illari.soluciones', cinetica: 'illari.cinetica', titulacion: 'illari.titulacion', equilibrio: 'illari.equilibrio', electroquimica: 'illari.electroquimica', densidad: 'illari.densidad', masa: 'illari.masa', llama: 'illari.llama', separar: 'illari.separar', tipos: 'illari.tipos', precision: 'illari.precision', estados: 'illari.estados', mol: 'illari.mol', ambiente: 'illari.ambiente', organica: 'illari.organica',
 };
 const key = (id: ActivityId, experiment: number) => `illari.hecho.${id}.${experiment + 1}`;
 

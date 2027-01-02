@@ -36,6 +36,8 @@ import { ClipRun, FormulaRun, MolarRun as MoleRun } from './mole';
 import { talkClips, talkFormula, talkMolar as talkMoles } from './mole-talk';
 import { ColorRun, CopperRun, PlasticRun, RainRun, TurbidRun } from './env';
 import { talkColor, talkCopper, talkPlastic, talkRain, talkTurbid } from './env-talk';
+import { AspirinRun, RightRun, SlimeRun, SoapRun, StarchRun } from './organic';
+import { talkAspirin, talkRight, talkSlime, talkSoap, talkStarch } from './organic-talk';
 import { InkRun, MilkRun, StillRun } from './still';
 import { talkInk, talkMilk, talkStill } from './still-talk';
 import { type BottleId, BottleRun, WoolRun } from './mass';
@@ -288,6 +290,7 @@ const newBenches = () => {
     leyes: item === 'graham' ? new GrahamRun(mode) : new MolarRun(mode),
     soluciones: item === 'dilucion' || item === 'naoh' ? new SolutionRun(item, mode) : new SolubilityRun(mode),
     cinetica: new KineticsRun(activity === 'cinetica' ? item as KineticsId : 'concentracion', mode),
+    organica: item === 'slime' ? new SlimeRun(mode) : item === 'jabon' ? new SoapRun(mode) : item === 'aspirina' ? new AspirinRun(mode) : item === 'justo' ? new RightRun(mode) : new StarchRun(mode),
     ambiente: item === 'lluvia' ? new RainRun(mode) : item === 'color' ? new ColorRun(mode) : item === 'plasticos' ? new PlasticRun(mode) : item === 'cobre' ? new CopperRun(mode) : new TurbidRun(mode),
     mol: activity === 'mol' && item === 'moles' ? new MoleRun(mode) : item === 'hidrato' || item === 'oxido' ? new FormulaRun(item, mode) : new ClipRun(mode),
     estados: activity === 'estados' && item === 'particulas' ? new LensRun(mode) : item === 'yodo' ? new IodineRun(mode) : item === 'incognita' ? new MeltRun(mode) : item === 'presion' ? new VacuumRun(mode) : new CurveRun(mode),
@@ -316,7 +319,7 @@ function restart(): void {
 }
 
 let renderer: WebGLRenderer | null = null;
-const stages: Partial<Record<ActivityId | 'graham' | `soluciones-${string}` | `cinetica-${string}` | `titulacion-${string}` | `equilibrio-${string}` | `electroquimica-${string}` | `densidad-${string}` | `masa-${string}` | `llama-${string}` | `separar-${string}` | `tipos-${string}` | `precision-${string}` | `estados-${string}` | `mol-${string}` | `ambiente-${string}`, Stage>> = {};
+const stages: Partial<Record<ActivityId | 'graham' | `soluciones-${string}` | `cinetica-${string}` | `titulacion-${string}` | `equilibrio-${string}` | `electroquimica-${string}` | `densidad-${string}` | `masa-${string}` | `llama-${string}` | `separar-${string}` | `tipos-${string}` | `precision-${string}` | `estados-${string}` | `mol-${string}` | `ambiente-${string}` | `organica-${string}`, Stage>> = {};
 /** Escena en uso. */
 let lab: Stage | null = null;
 let tracker: HandTracker | null = null;
@@ -408,6 +411,15 @@ async function loadStage(id: ActivityId): Promise<Stage> {
     const { item } = benches.llama;
     // Las placas de las incógnitas cambian en cada práctica: las pone la propia escena.
     return (stages[`llama-${item}`] ??= new FlameLab(renderer, () => benches.llama));
+  }
+  if (id === 'organica') {
+    const { AspirinLab, RightLab, SlimeLab, SoapLab, StarchLab } = await import('./organiclab');
+    const { organica: run } = benches;
+    if (run instanceof SlimeRun) return (stages['organica-slime'] ??= new SlimeLab(renderer, () => benches.organica as SlimeRun));
+    if (run instanceof SoapRun) return (stages['organica-jabon'] ??= new SoapLab(renderer, () => benches.organica as SoapRun));
+    if (run instanceof AspirinRun) return (stages['organica-aspirina'] ??= new AspirinLab(renderer, () => benches.organica as AspirinRun));
+    if (run instanceof RightRun) return (stages['organica-justo'] ??= new RightLab(renderer, () => benches.organica as RightRun));
+    return stages['organica-papa'] ??= new StarchLab(renderer, () => benches.organica as StarchRun);
   }
   if (id === 'ambiente') {
     const { ColorLab, FilterLab, PlasticLab, RainLab } = await import('./envlab');
@@ -828,6 +840,10 @@ function talk(): Talk {
   if (activity === 'leyes') return talkLaw(benches.leyes, context);
   if (activity === 'cinetica') return talkKinetics(benches.cinetica, context);
   if (activity === 'llama') return talkFlame(benches.llama, context);
+  if (activity === 'organica') {
+    const { organica: run } = benches;
+    return run instanceof SlimeRun ? talkSlime(run, context) : run instanceof SoapRun ? talkSoap(run, context) : run instanceof AspirinRun ? talkAspirin(run, context) : run instanceof RightRun ? talkRight(run, context) : talkStarch(run, context);
+  }
   if (activity === 'ambiente') {
     const { ambiente: run } = benches;
     return run instanceof RainRun ? talkRain(run, context) : run instanceof ColorRun ? talkColor(run, context) : run instanceof PlasticRun ? talkPlastic(run, context) : run instanceof CopperRun ? talkCopper(run, context) : talkTurbid(run, context);

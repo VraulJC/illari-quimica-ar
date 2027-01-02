@@ -227,7 +227,7 @@ class View {
 const JARS: Record<Phase, number> = { solido: -1.3, liquido: 0, gas: 1.3 };
 const VIEW_Y = 1.58;
 
-function buildLens(): THREE.Group {
+export function buildLens(): THREE.Group {
   const rim = mesh(new THREE.TorusGeometry(0.56, 0.045, 14, 56), new THREE.MeshStandardMaterial({ color: 0xc99a3c, metalness: 0.6, roughness: 0.3 }), 7);
   const pane = mesh(new THREE.CircleGeometry(0.55, 48), new THREE.MeshBasicMaterial({ color: 0xcfe6f5, transparent: true, opacity: 0.16, depthWrite: false }), 6);
   const handle = mesh(new THREE.CapsuleGeometry(0.07, 0.5, 8, 20), plain(0x2b1d14, 0.5), 7);

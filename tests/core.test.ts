@@ -1,3 +1,4 @@
+import { inflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { classify, formatScientific, hydrogenConcentration, indicatorColorName, pHFromHydrogen, universalIndicator, type Category } from '../src/chemistry';
 import { GestureReader, videoToScreen, wrapAngle, type Point } from '../src/gestures';
@@ -7,6 +8,7 @@ import { LiquidRun, SolidRun, STUFF } from '../src/density';
 import { BottleRun, gasOf, WoolRun } from '../src/mass';
 import { FlameRun, METALS, type PlaceId } from '../src/flame';
 import { boil, InkRun, INKS, MilkRun, StillRun } from '../src/still';
+import { ASPIRIN_RACK, AspirinRun, CUP_IDS, RIGHT_RACK, RightRun, SLIME_RACK, SlimeRun, SOAP_RACK, SoapRun, STARCH_RACK, StarchRun } from '../src/organic';
 import { BEDS, ColorRun, COPPER_RACK, CopperRun, LIQUID_IDS, type LiquidId, PIECES, PlasticRun, RAIN_RACK, RainRun, TURBID_RACK, TurbidRun } from '../src/env';
 import { CASES, CLIP_RACK, ClipRun, FORMULA_RACK, type FormulaItem, FormulaRun, MOLAR_RACK, MolarRun as MoleRun, MOLARS } from '../src/mole';
 import { CURVE_RACK, CurveRun, curve, IODINE_RACK, IodineRun, LENS_RACK, LensRun, MELT_RACK, MeltRun, PHASES, VACUUM_RACK, VacuumRun } from '../src/states';
@@ -2515,5 +2517,124 @@ describe('química ambiental', () => {
     const done: Any[] = [turbid(), rain(), color(), plastics(), copper(1.1)];
     done.forEach(close);
     for (const r of [...done, ...left]) expect((await buildReport(r, 'Ana')).length).toBeGreaterThan(1000);
+  });
+});
+
+describe('química orgánica y polímeros', () => {
+  type Any = StarchRun | SlimeRun | SoapRun | AspirinRun | RightRun;
+  const go = (r: Any, tool: string, until: () => boolean = () => false) => {
+    expect([tool, r.begin(tool as never), r.message]).toEqual([tool, true, r.message]);
+    for (let i = 0; i < 6000 && r.active && !until(); i++) r.tick(0.02, 0.02);
+    if (r.active) r.end();
+  };
+  const wait = (r: Any, until: () => boolean) => { for (let i = 0; i < 6000 && !until(); i++) r.tick(0.02, 0); };
+  const close = (r: Any) => {
+    for (const p of r.products) expect(r.store(p as never, p as never)).toBe(true);
+    if (r.mode === 'avanzado') r.calculate();
+    while (r.calculation) {
+      const { question, options } = r.calculation;
+      expect([question, options.length, new Set(options.map((o) => o.text)).size]).toEqual([question, 3, 3]);
+      r.answer(options.find((o) => o.correct)!);
+    }
+    expect(r.complete).toBe(true);
+  };
+  const refuses = (r: Any, tools: string[]) => { for (const t of tools) expect([t, r.begin(t as never), r.message.length > 5]).toEqual([t, false, true]); };
+  const starch = () => {
+    const r = new StarchRun();
+    refuses(r, ['bagueta', 'mechero', 'sal']);
+    for (const t of ['glicerina', 'almidon', 'vinagre']) { go(r, t); refuses(r, [t]); }
+    for (const t of ['bagueta', 'mechero']) go(r, t);
+    expect(r.canGrab('seca')).toBe(false);
+    wait(r, () => r.dry >= 1);
+    refuses(r, STARCH_RACK);
+    for (const t of ['seca', 'blanda']) go(r, t);
+    return r;
+  };
+  const slime = () => {
+    const r = new SlimeRun();
+    refuses(r, SLIME_RACK.slice(1));
+    for (const t of ['cola', 'borax', 'bagueta', 'lupa']) go(r, t);
+    return r;
+  };
+  const soap = () => {
+    const r = new SoapRun();
+    refuses(r, SOAP_RACK.slice(1).concat('vaso', 'tubos'));
+    for (const t of ['aceite', 'naoh', 'mechero', 'bagueta', 'vaso', 'tubos']) go(r, t);
+    wait(r, () => r.ready);
+    return r;
+  };
+  const aspirin = ({ powder = 1.5, minutes = 16, acid = true, ice = true, wash = 6 } = {}) => {
+    const r = new AspirinRun();
+    refuses(r, ['hielo', 'piceta', 'fecl', 'placa', 'vaso']);
+    go(r, 'salicilico', () => r.powder >= powder);
+    go(r, 'anhidrido');
+    if (acid) go(r, 'acido');
+    go(r, 'placa');
+    refuses(r, ['vaso', 'hielo']);
+    wait(r, () => r.minutes >= minutes);
+    if (r.on) go(r, 'placa');
+    if (ice) go(r, 'hielo');
+    go(r, 'vaso');
+    if (wash) go(r, 'piceta', () => r.wash >= wash);
+    go(r, 'fecl');
+    expect(r.ready).toBe(true);
+    return r;
+  };
+  const right = (amounts: number[], mix = 1) => {
+    const r = new RightRun();
+    refuses(r, RIGHT_RACK.slice(1));
+    CUP_IDS.forEach((c, i) => {
+      r.near = c;
+      go(r, 'borax', () => r.borax[c] >= amounts[i]);
+      go(r, 'bagueta', () => r.mixed[c] >= r.borax[c] * mix);
+      go(r, 'regla');
+      if (!r.ready) refuses(r, ['borax', 'bagueta', 'regla']);
+    });
+    return r;
+  };
+
+  it('los tres ejercicios guiados se completan', () => { for (const r of [starch(), slime(), soap()]) { expect(r.step).toBe(r.goals.length - 1); close(r); } });
+  it('con cuidado sale aspirina pura y con buen rendimiento', () => {
+    for (const powder of [0.5, 1, 1.5, 2]) for (const wash of [5, 8]) {
+      const r = aspirin({ powder, wash });
+      expect([r.slips, r.pure]).toEqual([[], true]);
+      expect(r.yield!).toBeGreaterThan(0.8);
+      expect(r.yield!).toBeLessThan(1);
+      close(r);
+    }
+  });
+  it('cada descuido cambia la aspirina', () => {
+    const cases: [Parameters<typeof aspirin>[0], string, boolean][] = [[{ minutes: 5 }, 'corto', false], [{ acid: false, minutes: 30 }, 'sinacido', false], [{ ice: false }, 'tibio', true], [{ wash: 0 }, 'sinlavar', true], [{ wash: 14 }, 'mucha', true]];
+    for (const [how, slip, pure] of cases) {
+      const r = aspirin(how);
+      expect([slip, r.slips, r.pure]).toEqual([slip, [slip], pure]);
+      close(r);
+      expect(r.right).toBe(true);
+    }
+    for (let powder = 0.5; powder <= 2; powder += 0.05) for (const minutes of [1.5, 9, 20]) for (const wash of [0, 2, 9]) close(aspirin({ powder, minutes, wash }));
+  });
+  it('el slime se estira más con la cantidad intermedia', () => {
+    const r = right([1, 4, 8]);
+    expect([r.best, r.slips, r.products]).toEqual(['b', [], ['menos', 'mas', 'medio'].map((_, i) => r.rank(CUP_IDS[i]))]);
+    close(r);
+    expect(r.right).toBe(true);
+    expect(right([1, 1, 8]).slips).toEqual(['lejos']);
+    expect(right([5, 5.5, 6], 0.7).slips).toContain('grumos');
+    for (let b = 0.1; b < 10; b += 0.3) close(right([b, b, b]));
+  });
+  it('crean los reportes, completos y a medias', async () => {
+    const left: Any[] = [new StarchRun(), new SlimeRun(), new SoapRun(), new AspirinRun(), new RightRun()];
+    for (const r of left) r.finish();
+    const done: Any[] = [starch(), slime(), soap(), aspirin(), right([2, 4, 6])];
+    done.forEach(close);
+    for (const r of [...done, ...left]) expect((await buildReport(r, 'Ana')).length).toBeGreaterThan(1000);
+    expect(ASPIRIN_RACK.length).toBe(6);
+    // El rendimiento del PDF es el mismo que se ve en pantalla.
+    const r = aspirin({ acid: false });
+    const pdf = Buffer.from(await buildReport(r, 'Ana'));
+    let text = '';
+    for (let i = pdf.indexOf('stream\n'); i >= 0; i = pdf.indexOf('stream\n', i + 7)) try { text += inflateSync(pdf.subarray(i + 7)).toString('latin1'); } catch { /* no es un bloque comprimido */ }
+    const hex = Buffer.from(`${(r.yield! * 100).toFixed(1).replace('.', ',')}`, 'latin1').toString('hex').toUpperCase();
+    expect(text).toContain(`<${hex}`);
   });
 });
