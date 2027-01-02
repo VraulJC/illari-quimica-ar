@@ -993,7 +993,8 @@ describe('solubilidad y soluciones', () => {
         expect([r.complete, r.rightCalculations]).toEqual([true, 3]);
       }
       expect(solution(item, { volume: 104 }).slips).toEqual(['aforo']);
-      expect(solution(item, { volume: 95 }).result!).toBeGreaterThan(solution(item, { volume: 95 }).target * 1.02);
+      const short = solution(item, { volume: 95 });
+      expect(short.result!).toBeGreaterThan(short.target * 1.02);
     }
     expect(solution('dilucion', { amount: 1.2 }).slips).toEqual(['alicuota']);
     expect(solution('dilucion', { first: false }).slips).toEqual(['orden']);
