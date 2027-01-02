@@ -7,6 +7,7 @@ import { LiquidRun, SolidRun, STUFF } from '../src/density';
 import { BottleRun, gasOf, WoolRun } from '../src/mass';
 import { FlameRun, METALS, type PlaceId } from '../src/flame';
 import { boil, InkRun, INKS, MilkRun, StillRun } from '../src/still';
+import { CURVE_RACK, CurveRun, curve, IODINE_RACK, IodineRun, LENS_RACK, LensRun, MELT_RACK, MeltRun, PHASES, VACUUM_RACK, VacuumRun } from '../src/states';
 import { MARK_ML, type Spot as Seat, VESSELS, type VesselId, VOLUME_RACK, VolumeRun, WEIGH_RACK, WeighRun } from '../src/precision';
 import { BakeRun, GONE, type Place, TrioRun, TRIO_RACK, TUBES, type TubeId, TubeRun } from '../src/types';
 import { LABS, tables } from '../src/course';
@@ -2203,6 +2204,113 @@ describe('precisión y exactitud', () => {
     close(done);
     const left = [new WeighRun('pesadas'), new WeighRun('tara'), new WeighRun('balanzas'), new VolumeRun(), new VolumeRun('avanzado')];
     for (const r of left) r.finish();
+    for (const r of [done, ...left]) expect((await buildReport(r, 'Ana')).length).toBeGreaterThan(1000);
+  });
+});
+
+describe('estados de la materia', () => {
+  type Any = CurveRun | LensRun | IodineRun | MeltRun | VacuumRun;
+  const go = (r: Any, tool: string, until: () => boolean = () => false) => {
+    expect([tool, r.begin(tool as never), r.message]).toEqual([tool, true, r.message]);
+    for (let i = 0; i < 6000 && r.active && !until(); i++) r.tick(0.02);
+    if (r.active) r.end();
+  };
+  const close = (r: Any) => {
+    for (const p of r.products) expect(r.store(p as never, p as never)).toBe(true);
+    if (r.mode === 'avanzado') r.calculate();
+    while (r.calculation) {
+      const { question, options } = r.calculation;
+      expect([question, options.length, new Set(options.map((o) => o.text)).size]).toEqual([question, 3, 3]);
+      r.answer(options.find((o) => o.correct)!);
+    }
+    expect(r.complete).toBe(true);
+  };
+  const refuses = (r: Any, tools: string[]) => { for (const t of tools) expect([t, r.begin(t as never), r.message.length > 5]).toEqual([t, false, true]); };
+  /** Calienta fuerte hasta `soft` y suave después; anota cuando se fundió `part`. */
+  const melt = (soft: number, part: number, random = Math.random) => {
+    const r = new MeltRun('avanzado', random);
+    go(r, 'muestra');
+    go(r, 'termometro');
+    expect(r.begin('mechero')).toBe(true);
+    for (let i = 0; i < 9000 && r.melted <= part; i++) {
+      if (r.strong && r.bath > r.melts - soft) expect(r.begin('llama')).toBe(true);
+      r.tick(0.02);
+    }
+    expect([r.begin('cuaderno'), r.active, r.ready]).toEqual([true, null, true]);
+    return r;
+  };
+  const flask = (r: VacuumRun, i: 0 | 1, stop: () => boolean) => { r.near = i; go(r, 'tapon'); go(r, 'bomba', stop); };
+
+  it('la temperatura se detiene a 0 y a 100 °C', () => {
+    expect([curve(0), curve(0.1), curve(0.35), curve(0.72), curve(1)].map(Math.round)).toEqual([-10, 0, 0, 100, 100]);
+    for (let q = 0; q < 1; q += 0.01) expect(curve(q + 0.01)).toBeGreaterThanOrEqual(curve(q));
+    const r = new CurveRun();
+    refuses(r, CURVE_RACK.slice(1));
+    go(r, 'hielo');
+    refuses(r, ['mechero', 'sal']);
+    go(r, 'termometro');
+    go(r, 'mechero', () => r.heat > 0.5);
+    expect([r.ready, r.step]).toEqual([false, 2]);
+    go(r, 'mechero');
+    expect([r.ready, r.store('derrite', 'calienta')]).toEqual([true, false]);
+    close(r);
+  });
+  it('la superlupa se usa en los tres frascos, en cualquier orden', () => {
+    const r = new LensRun();
+    refuses(r, LENS_RACK.slice(1));
+    for (const p of [...PHASES].reverse()) { r.near = p; go(r, 'lupa'); if (!r.ready) refuses(r, ['lupa']); }
+    close(r);
+  });
+  it('el yodo se tapa antes de calentarlo y pasa al vidrio', () => {
+    const r = new IodineRun();
+    refuses(r, IODINE_RACK.slice(1));
+    go(r, 'yodo');
+    refuses(r, ['mechero']);
+    go(r, 'vidrio');
+    go(r, 'mechero');
+    expect([r.extent, r.ready]).toEqual([1, true]);
+    close(r);
+  });
+  it('con calma se reconoce el sólido; con prisa, el termómetro engaña', () => {
+    for (const seed of [0.1, 0.5, 0.9]) {
+      const calm = melt(8, 0.08, () => seed);
+      expect([calm.slips, Math.abs(calm.noted! - calm.melts) < 3]).toEqual([[], true]);
+      close(calm);
+      expect([calm.right, calm.rightCalculations]).toEqual([true, 3]);
+      const rush = melt(-90, 0.08, () => seed);
+      expect([rush.slips, rush.noted! - rush.melts > 3.5]).toEqual([['rapido'], true]);
+      close(rush);
+      const late = melt(8, 0.99, () => seed);
+      expect(late.slips).toEqual(['tarde']);
+      close(late);
+    }
+    const r = new MeltRun();
+    refuses(r, MELT_RACK.filter((t) => t !== 'muestra' && t !== 'termometro'));
+    refuses(r, ['cuaderno']);
+  });
+  it('el agua más tibia necesita menos presión para hervir', () => {
+    for (let n = 0; n < 20; n++) {
+      const r = new VacuumRun();
+      refuses(r, VACUUM_RACK.slice(1));
+      for (const i of [1, 0] as const) flask(r, i, () => r.boiling(i));
+      const [hot, warm] = [r.holds.indexOf('nevado'), r.holds.indexOf('avion')];
+      expect([r.ready, r.slips, r.noted[hot]! > r.noted[warm]!]).toEqual([true, [], true]);
+      close(r);
+      expect([r.hits, r.rightCalculations]).toEqual([2, 3]);
+    }
+    const r = new VacuumRun();
+    flask(r, 0, () => r.pressure[0] < 80);
+    expect([r.noted[0], r.slips]).toEqual([null, []]);
+    go(r, 'bomba');
+    expect(r.slips).toEqual(['pasado']);
+    flask(r, 1, () => false);
+    close(r);
+  });
+  it('crean los reportes, completos y a medias', async () => {
+    const left = [new CurveRun(), new LensRun(), new IodineRun(), new MeltRun(), new VacuumRun()];
+    for (const r of left) r.finish();
+    const done = melt(8, 0.1);
+    close(done);
     for (const r of [done, ...left]) expect((await buildReport(r, 'Ana')).length).toBeGreaterThan(1000);
   });
 });

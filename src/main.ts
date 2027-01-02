@@ -30,6 +30,8 @@ import { BakeRun, TrioRun, type TubeId, TubeRun } from './types';
 import { talkBake, talkTrio, talkTube } from './types-talk';
 import { VolumeRun, type WeighId, WeighRun } from './precision';
 import { talkVolume, talkWeigh } from './precision-talk';
+import { CurveRun, IodineRun, LensRun, MeltRun, VacuumRun } from './states';
+import { talkCurve, talkIodine, talkLens, talkMelt, talkVacuum } from './states-talk';
 import { InkRun, MilkRun, StillRun } from './still';
 import { talkInk, talkMilk, talkStill } from './still-talk';
 import { type BottleId, BottleRun, WoolRun } from './mass';
@@ -282,6 +284,7 @@ const newBenches = () => {
     leyes: item === 'graham' ? new GrahamRun(mode) : new MolarRun(mode),
     soluciones: item === 'dilucion' || item === 'naoh' ? new SolutionRun(item, mode) : new SolubilityRun(mode),
     cinetica: new KineticsRun(activity === 'cinetica' ? item as KineticsId : 'concentracion', mode),
+    estados: activity === 'estados' && item === 'particulas' ? new LensRun(mode) : item === 'yodo' ? new IodineRun(mode) : item === 'incognita' ? new MeltRun(mode) : item === 'presion' ? new VacuumRun(mode) : new CurveRun(mode),
     precision: activity === 'precision' && item !== 'volumen' ? new WeighRun(item as WeighId, mode) : new VolumeRun(mode),
     tipos: activity !== 'tipos' ? new TubeRun('redox', mode) : item === 'trio' ? new TrioRun(mode) : item === 'masa' ? new BakeRun(mode) : new TubeRun(item as TubeId, mode),
     separar: item === 'leche' ? new MilkRun(mode) : activity === 'separar' && item === 'alcohol' ? new StillRun(mode) : new InkRun(mode),
@@ -307,7 +310,7 @@ function restart(): void {
 }
 
 let renderer: WebGLRenderer | null = null;
-const stages: Partial<Record<ActivityId | 'graham' | `soluciones-${string}` | `cinetica-${string}` | `titulacion-${string}` | `equilibrio-${string}` | `electroquimica-${string}` | `densidad-${string}` | `masa-${string}` | `llama-${string}` | `separar-${string}` | `tipos-${string}` | `precision-${string}`, Stage>> = {};
+const stages: Partial<Record<ActivityId | 'graham' | `soluciones-${string}` | `cinetica-${string}` | `titulacion-${string}` | `equilibrio-${string}` | `electroquimica-${string}` | `densidad-${string}` | `masa-${string}` | `llama-${string}` | `separar-${string}` | `tipos-${string}` | `precision-${string}` | `estados-${string}`, Stage>> = {};
 /** Escena en uso. */
 let lab: Stage | null = null;
 let tracker: HandTracker | null = null;
@@ -399,6 +402,15 @@ async function loadStage(id: ActivityId): Promise<Stage> {
     const { item } = benches.llama;
     // Las placas de las incógnitas cambian en cada práctica: las pone la propia escena.
     return (stages[`llama-${item}`] ??= new FlameLab(renderer, () => benches.llama));
+  }
+  if (id === 'estados') {
+    const { CurveLab, IodineLab, LensLab, MeltLab, VacuumLab } = await import('./stateslab');
+    const { estados: run } = benches;
+    if (run instanceof CurveRun) return stages['estados-curva'] ??= new CurveLab(renderer, () => benches.estados as CurveRun);
+    if (run instanceof LensRun) return stages['estados-particulas'] ??= new LensLab(renderer, () => benches.estados as LensRun);
+    if (run instanceof IodineRun) return stages['estados-yodo'] ??= new IodineLab(renderer, () => benches.estados as IodineRun);
+    if (run instanceof MeltRun) return stages['estados-incognita'] ??= new MeltLab(renderer, () => benches.estados as MeltRun);
+    return stages['estados-presion'] ??= new VacuumLab(renderer, () => benches.estados as VacuumRun);
   }
   if (id === 'precision') {
     const { VolumeLab, WeighLab } = await import('./precisionlab');
@@ -796,6 +808,10 @@ function talk(): Talk {
   if (activity === 'leyes') return talkLaw(benches.leyes, context);
   if (activity === 'cinetica') return talkKinetics(benches.cinetica, context);
   if (activity === 'llama') return talkFlame(benches.llama, context);
+  if (activity === 'estados') {
+    const { estados: run } = benches;
+    return run instanceof CurveRun ? talkCurve(run, context) : run instanceof LensRun ? talkLens(run, context) : run instanceof IodineRun ? talkIodine(run, context) : run instanceof MeltRun ? talkMelt(run, context) : talkVacuum(run, context);
+  }
   if (activity === 'precision') return benches.precision instanceof WeighRun ? talkWeigh(benches.precision, context) : talkVolume(benches.precision, context);
   if (activity === 'tipos') {
     const { tipos: run } = benches;

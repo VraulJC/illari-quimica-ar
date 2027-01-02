@@ -4,7 +4,7 @@ import type { Mode } from './materials';
 import { EXERCISES } from './mixture';
 import { REACTIONS } from './precipitation';
 
-export type ActivityId = 'materiales' | 'mezcla' | 'precipitados' | 'gases' | 'acidos' | 'calor' | 'leyes' | 'soluciones' | 'cinetica' | 'titulacion' | 'equilibrio' | 'electroquimica' | 'densidad' | 'masa' | 'llama' | 'separar' | 'tipos' | 'precision';
+export type ActivityId = 'materiales' | 'mezcla' | 'precipitados' | 'gases' | 'acidos' | 'calor' | 'leyes' | 'soluciones' | 'cinetica' | 'titulacion' | 'equilibrio' | 'electroquimica' | 'densidad' | 'masa' | 'llama' | 'separar' | 'tipos' | 'precision' | 'estados';
 
 /** Lo que se hace en una mesa. */
 export interface Experiment {
@@ -190,6 +190,16 @@ export const LABS: Laboratory[] = [
       { name: 'Veinticinco mililitros', about: 'Llena tú hasta la raya y calcula el error.', mode: 'avanzado', item: 'volumen' },
     ],
   },
+  {
+    id: 'estados', title: 'Estados de la materia', short: 'Estados', about: '¿Por qué los materiales cambian de estado?',
+    experiments: [
+      { name: 'De hielo a vapor', about: 'Calienta hielo y mira cuándo se detiene la temperatura.', mode: 'basico', item: 'curva' },
+      { name: 'Lo que hacen las partículas', about: 'Mira hielo, agua y vapor con una superlupa.', mode: 'basico', item: 'particulas' },
+      { name: 'Directo a gas', about: 'Calienta yodo y atrapa su vapor en un vidrio frío.', mode: 'basico', item: 'yodo' },
+      { name: '¿Qué sólido es?', about: 'Identifícalo por la temperatura a la que se funde.', mode: 'avanzado', item: 'incognita' },
+      { name: 'Hervir con menos presión', about: 'Haz hervir agua tibia sacando el aire.', mode: 'avanzado', item: 'presion' },
+    ],
+  },
 ];
 
 /** Los experimentos de un laboratorio en esa modalidad, por su posición en la lista completa. */
@@ -206,7 +216,7 @@ export const numberOf = (lab: number, experiment: number): number => {
 
 /** Claves de cuando se completaba un nivel entero, para no perder ese avance. */
 const OLD_KEYS: Record<ActivityId, string> = {
-  materiales: 'illari.materiales', mezcla: 'illari.mezcla', precipitados: 'illari.precipitados', gases: 'illari.gases', acidos: 'illari.nivel1', calor: 'illari.calor', leyes: 'illari.leyes', soluciones: 'illari.soluciones', cinetica: 'illari.cinetica', titulacion: 'illari.titulacion', equilibrio: 'illari.equilibrio', electroquimica: 'illari.electroquimica', densidad: 'illari.densidad', masa: 'illari.masa', llama: 'illari.llama', separar: 'illari.separar', tipos: 'illari.tipos', precision: 'illari.precision',
+  materiales: 'illari.materiales', mezcla: 'illari.mezcla', precipitados: 'illari.precipitados', gases: 'illari.gases', acidos: 'illari.nivel1', calor: 'illari.calor', leyes: 'illari.leyes', soluciones: 'illari.soluciones', cinetica: 'illari.cinetica', titulacion: 'illari.titulacion', equilibrio: 'illari.equilibrio', electroquimica: 'illari.electroquimica', densidad: 'illari.densidad', masa: 'illari.masa', llama: 'illari.llama', separar: 'illari.separar', tipos: 'illari.tipos', precision: 'illari.precision', estados: 'illari.estados',
 };
 const key = (id: ActivityId, experiment: number) => `illari.hecho.${id}.${experiment + 1}`;
 
