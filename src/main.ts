@@ -28,6 +28,8 @@ import { type FlameId, FlameRun } from './flame';
 import { talkFlame } from './flame-talk';
 import { BakeRun, TrioRun, type TubeId, TubeRun } from './types';
 import { talkBake, talkTrio, talkTube } from './types-talk';
+import { VolumeRun, type WeighId, WeighRun } from './precision';
+import { talkVolume, talkWeigh } from './precision-talk';
 import { InkRun, MilkRun, StillRun } from './still';
 import { talkInk, talkMilk, talkStill } from './still-talk';
 import { type BottleId, BottleRun, WoolRun } from './mass';
@@ -280,6 +282,7 @@ const newBenches = () => {
     leyes: item === 'graham' ? new GrahamRun(mode) : new MolarRun(mode),
     soluciones: item === 'dilucion' || item === 'naoh' ? new SolutionRun(item, mode) : new SolubilityRun(mode),
     cinetica: new KineticsRun(activity === 'cinetica' ? item as KineticsId : 'concentracion', mode),
+    precision: activity === 'precision' && item !== 'volumen' ? new WeighRun(item as WeighId, mode) : new VolumeRun(mode),
     tipos: activity !== 'tipos' ? new TubeRun('redox', mode) : item === 'trio' ? new TrioRun(mode) : item === 'masa' ? new BakeRun(mode) : new TubeRun(item as TubeId, mode),
     separar: item === 'leche' ? new MilkRun(mode) : activity === 'separar' && item === 'alcohol' ? new StillRun(mode) : new InkRun(mode),
     llama: new FlameRun(activity === 'llama' ? item as FlameId : 'aire', mode),
@@ -304,7 +307,7 @@ function restart(): void {
 }
 
 let renderer: WebGLRenderer | null = null;
-const stages: Partial<Record<ActivityId | 'graham' | `soluciones-${string}` | `cinetica-${string}` | `titulacion-${string}` | `equilibrio-${string}` | `electroquimica-${string}` | `densidad-${string}` | `masa-${string}` | `llama-${string}` | `separar-${string}` | `tipos-${string}`, Stage>> = {};
+const stages: Partial<Record<ActivityId | 'graham' | `soluciones-${string}` | `cinetica-${string}` | `titulacion-${string}` | `equilibrio-${string}` | `electroquimica-${string}` | `densidad-${string}` | `masa-${string}` | `llama-${string}` | `separar-${string}` | `tipos-${string}` | `precision-${string}`, Stage>> = {};
 /** Escena en uso. */
 let lab: Stage | null = null;
 let tracker: HandTracker | null = null;
@@ -396,6 +399,12 @@ async function loadStage(id: ActivityId): Promise<Stage> {
     const { item } = benches.llama;
     // Las placas de las incógnitas cambian en cada práctica: las pone la propia escena.
     return (stages[`llama-${item}`] ??= new FlameLab(renderer, () => benches.llama));
+  }
+  if (id === 'precision') {
+    const { VolumeLab, WeighLab } = await import('./precisionlab');
+    const { precision: run } = benches;
+    return run instanceof WeighRun ? (stages[`precision-${run.item}`] ??= new WeighLab(renderer, () => benches.precision as WeighRun))
+      : (stages[`precision-volumen-${run.mode}`] ??= new VolumeLab(renderer, () => benches.precision as VolumeRun));
   }
   if (id === 'tipos') {
     const { BakeLab, TrioLab, TubeLab } = await import('./typeslab');
@@ -561,7 +570,7 @@ function progress(): string {
   const bench = onBench();
   if (bench) {
     const { phase, active, enough, used, wrong, stored, misstored, message, refused } = bench;
-    return [phase, active, enough, used.length, wrong.length, [...stored], misstored.length, message, refused, 'ready' in bench && bench.ready, 'near' in bench && [bench.near, 'pink' in bench && bench.pink > 0], 'stage' in bench && bench.stage, 'volume' in bench && [45, 90].filter((v) => Number(bench.volume) >= v).length].join(' ');
+    return [phase, active, enough, used.length, wrong.length, [...stored], misstored.length, message, refused, 'ready' in bench && bench.ready, 'near' in bench && [bench.near, 'pink' in bench && bench.pink > 0], 'stage' in bench && bench.stage, 'steady' in bench && bench.steady, 'volume' in bench && [45, 90].filter((v) => Number(bench.volume) >= v).length].join(' ');
   }
   return activity === 'acidos' ? `${level.phase} ${level.current?.id}` : `${sorting.phase} ${sorting.round} ${[...sorting.placed]} ${sorting.totalMisses}`;
 }
@@ -787,6 +796,7 @@ function talk(): Talk {
   if (activity === 'leyes') return talkLaw(benches.leyes, context);
   if (activity === 'cinetica') return talkKinetics(benches.cinetica, context);
   if (activity === 'llama') return talkFlame(benches.llama, context);
+  if (activity === 'precision') return benches.precision instanceof WeighRun ? talkWeigh(benches.precision, context) : talkVolume(benches.precision, context);
   if (activity === 'tipos') {
     const { tipos: run } = benches;
     return run instanceof TrioRun ? talkTrio(run, context) : run instanceof BakeRun ? talkBake(run, context) : talkTube(run, context);

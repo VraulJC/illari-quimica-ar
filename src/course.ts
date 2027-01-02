@@ -4,7 +4,7 @@ import type { Mode } from './materials';
 import { EXERCISES } from './mixture';
 import { REACTIONS } from './precipitation';
 
-export type ActivityId = 'materiales' | 'mezcla' | 'precipitados' | 'gases' | 'acidos' | 'calor' | 'leyes' | 'soluciones' | 'cinetica' | 'titulacion' | 'equilibrio' | 'electroquimica' | 'densidad' | 'masa' | 'llama' | 'separar' | 'tipos';
+export type ActivityId = 'materiales' | 'mezcla' | 'precipitados' | 'gases' | 'acidos' | 'calor' | 'leyes' | 'soluciones' | 'cinetica' | 'titulacion' | 'equilibrio' | 'electroquimica' | 'densidad' | 'masa' | 'llama' | 'separar' | 'tipos' | 'precision';
 
 /** Lo que se hace en una mesa. */
 export interface Experiment {
@@ -180,6 +180,16 @@ export const LABS: Laboratory[] = [
       { name: 'Masa que se va al aire', about: 'Mide cuánto bicarbonato se descompone.', mode: 'avanzado', item: 'masa' },
     ],
   },
+  {
+    id: 'precision', title: 'Precisión y exactitud', short: 'Precisión', about: 'Mide varias veces y descubre cuánto puedes confiar en un número.',
+    experiments: [
+      { name: 'Dos balanzas', about: 'Pesa lo mismo tres veces en cada una.', mode: 'basico', item: 'pesadas' },
+      { name: 'La balanza sin cero', about: 'Encuentra un error que siempre es igual.', mode: 'basico', item: 'tara' },
+      { name: 'Vaso, probeta y pipeta', about: 'Mide 25 mL con cada uno y compáralos.', mode: 'basico', item: 'volumen' },
+      { name: 'Tres balanzas', about: 'Clasifícalas por sus medidas, sin pistas.', mode: 'avanzado', item: 'balanzas' },
+      { name: 'Veinticinco mililitros', about: 'Llena tú hasta la raya y calcula el error.', mode: 'avanzado', item: 'volumen' },
+    ],
+  },
 ];
 
 /** Los experimentos de un laboratorio en esa modalidad, por su posición en la lista completa. */
@@ -196,7 +206,7 @@ export const numberOf = (lab: number, experiment: number): number => {
 
 /** Claves de cuando se completaba un nivel entero, para no perder ese avance. */
 const OLD_KEYS: Record<ActivityId, string> = {
-  materiales: 'illari.materiales', mezcla: 'illari.mezcla', precipitados: 'illari.precipitados', gases: 'illari.gases', acidos: 'illari.nivel1', calor: 'illari.calor', leyes: 'illari.leyes', soluciones: 'illari.soluciones', cinetica: 'illari.cinetica', titulacion: 'illari.titulacion', equilibrio: 'illari.equilibrio', electroquimica: 'illari.electroquimica', densidad: 'illari.densidad', masa: 'illari.masa', llama: 'illari.llama', separar: 'illari.separar', tipos: 'illari.tipos',
+  materiales: 'illari.materiales', mezcla: 'illari.mezcla', precipitados: 'illari.precipitados', gases: 'illari.gases', acidos: 'illari.nivel1', calor: 'illari.calor', leyes: 'illari.leyes', soluciones: 'illari.soluciones', cinetica: 'illari.cinetica', titulacion: 'illari.titulacion', equilibrio: 'illari.equilibrio', electroquimica: 'illari.electroquimica', densidad: 'illari.densidad', masa: 'illari.masa', llama: 'illari.llama', separar: 'illari.separar', tipos: 'illari.tipos', precision: 'illari.precision',
 };
 const key = (id: ActivityId, experiment: number) => `illari.hecho.${id}.${experiment + 1}`;
 

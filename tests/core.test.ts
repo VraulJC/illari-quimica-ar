@@ -7,6 +7,7 @@ import { LiquidRun, SolidRun, STUFF } from '../src/density';
 import { BottleRun, gasOf, WoolRun } from '../src/mass';
 import { FlameRun, METALS, type PlaceId } from '../src/flame';
 import { boil, InkRun, INKS, MilkRun, StillRun } from '../src/still';
+import { MARK_ML, type Spot as Seat, VESSELS, type VesselId, VOLUME_RACK, VolumeRun, WEIGH_RACK, WeighRun } from '../src/precision';
 import { BakeRun, GONE, type Place, TrioRun, TRIO_RACK, TUBES, type TubeId, TubeRun } from '../src/types';
 import { LABS, tables } from '../src/course';
 import { GRAHAM_RACK, GrahamRun, type GrahamToolId, TRAVEL_S } from '../src/graham';
@@ -2097,6 +2098,110 @@ describe('tipos de reacciones', () => {
     const done = bake(1);
     close(done);
     const left = [...(Object.keys(TUBES) as TubeId[]).map((i) => new TubeRun(i)), new TrioRun(), new BakeRun()];
+    for (const r of left) r.finish();
+    for (const r of [done, ...left]) expect((await buildReport(r, 'Ana')).length).toBeGreaterThan(1000);
+  });
+});
+
+describe('precisión y exactitud', () => {
+  type Any = WeighRun | VolumeRun;
+  const go = (r: Any, tool: string, until: () => boolean = () => false) => {
+    expect([tool, r.begin(tool as never), r.message]).toEqual([tool, true, r.message]);
+    for (let i = 0; i < 3000 && r.active && !until(); i++) r.tick(0.02);
+    if (r.active) r.end();
+  };
+  const weigh = (r: WeighRun, place: Seat, until?: () => boolean) => { r.place = place; go(r, 'pesa', until); };
+  const fill = (r: VolumeRun, v: VesselId, ml = MARK_ML) => { r.near = v; go(r, v === 'pipeta' ? 'pera' : 'agua', () => r.level[v] >= ml); };
+  const close = (r: Any) => {
+    for (const p of r.products) expect(r.store(p as never, p as never)).toBe(true);
+    if (r.mode === 'avanzado') r.calculate();
+    while (r.calculation) {
+      const { question, options } = r.calculation;
+      expect([question, options.length >= 3, new Set(options.map((o) => o.text)).size]).toEqual([question, true, options.length]);
+      r.answer(options.find((o) => o.correct)!);
+    }
+    expect(r.complete).toBe(true);
+  };
+  const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
+  const range = (v: number[]) => Math.max(...v) - Math.min(...v);
+
+  it('cada balanza se comporta como dice su tipo', () => {
+    for (let n = 0; n < 60; n++) {
+      const r = new WeighRun('balanzas');
+      for (const i of [0, 1, 2] as Seat[]) for (let k = 0; k < 3; k++) weigh(r, i);
+      const of = (k: string) => r.readings[r.kinds.indexOf(k as never)];
+      expect(Math.abs(mean(of('ambas')) - 50) < 0.1 && range(of('ambas')) < 0.1).toBe(true);
+      expect(Math.abs(mean(of('precisa')) - 50) > 1 && range(of('precisa')) < 0.1).toBe(true);
+      expect(Math.abs(mean(of('exacta')) - 50) < 0.1 && range(of('exacta')) > 2).toBe(true);
+      expect([r.ready, r.slips]).toEqual([true, []]);
+      close(r);
+      expect([r.hits, r.rightCalculations]).toEqual([3, 3]);
+    }
+  });
+  it('en avanzado, quitar la pesa antes anota un número que no es', () => {
+    for (let n = 0; n < 60; n++) {
+      const r = new WeighRun('balanzas');
+      const early = 0.25 + Math.random() * 0.5;
+      for (const i of [2, 0, 1] as Seat[]) for (let k = 0; k < 3; k++) { let t = 0; weigh(r, i, () => (t += 0.01) > early); }
+      expect([r.ready, r.slips]).toEqual([true, ['prisa']]);
+      close(r);
+    }
+  });
+  it('en básico se pesa primero en A, y soltar antes no anota nada', () => {
+    const r = new WeighRun('pesadas');
+    for (const t of WEIGH_RACK.slice(1)) expect([t, r.begin(t), r.message.length > 5]).toEqual([t, false, true]);
+    r.place = 1;
+    expect(r.begin('pesa')).toBe(false);
+    weigh(r, 0, () => true);
+    expect([r.readings[0].length, r.step]).toEqual([0, 0]);
+    for (const i of [0, 1] as Seat[]) for (let k = 0; k < 3; k++) weigh(r, i);
+    expect([r.ready, r.step]).toEqual([true, r.goals.length - 1]);
+    expect(r.store(r.kinds[0], 'exacta')).toBe(false);
+    close(r);
+  });
+  it('poner en cero quita el error sistemático', () => {
+    const r = new WeighRun('tara');
+    expect(r.begin('tarar')).toBe(false);
+    weigh(r, 0);
+    expect([r.readings[0], r.begin('pesa')]).toEqual([[52], false]);
+    go(r, 'tarar');
+    weigh(r, 0);
+    expect([r.readings[0], r.ready]).toEqual([[52, 50], true]);
+    close(r);
+  });
+  it('el vaso se equivoca más que la probeta, y la probeta más que la pipeta', () => {
+    for (let n = 0; n < 60; n++) {
+      const r = new VolumeRun(n % 2 ? 'avanzado' : 'basico');
+      for (const v of VESSELS) { fill(r, v); go(r, v); }
+      expect([r.ready, r.slips, r.error('vaso') > r.error('probeta'), r.error('probeta') > r.error('pipeta')]).toEqual([true, [], true, true]);
+      close(r);
+    }
+  });
+  it('en avanzado se puede llenar mal, y repetirlo', () => {
+    for (let n = 0; n < 200; n++) {
+      const r = new VolumeRun('avanzado');
+      for (const v of VESSELS) { fill(r, v, 16 + Math.random() * 14); go(r, v); }
+      expect(r.ready).toBe(true);
+      close(r);
+    }
+    const r = new VolumeRun('avanzado');
+    fill(r, 'vaso', 29.9);
+    go(r, 'vaso');
+    expect(r.slips).toEqual(['raya']);
+    fill(r, 'vaso');
+    go(r, 'vaso');
+    expect(r.slips).toEqual([]);
+  });
+  it('explica lo que no sirve al medir el volumen', () => {
+    const r = new VolumeRun();
+    for (const v of VESSELS) for (const t of VOLUME_RACK) if (`${v}${t}` !== 'vasoagua') { r.near = v; expect([v, t, r.begin(t), r.message.length > 5]).toEqual([v, t, false, true]); }
+    for (const v of VESSELS) expect(r.begin(v)).toBe(false);
+  });
+  it('crean los reportes, completos y a medias', async () => {
+    const done = new VolumeRun('avanzado');
+    for (const v of VESSELS) { fill(done, v); go(done, v); }
+    close(done);
+    const left = [new WeighRun('pesadas'), new WeighRun('tara'), new WeighRun('balanzas'), new VolumeRun(), new VolumeRun('avanzado')];
     for (const r of left) r.finish();
     for (const r of [done, ...left]) expect((await buildReport(r, 'Ana')).length).toBeGreaterThan(1000);
   });

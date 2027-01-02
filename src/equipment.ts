@@ -339,7 +339,7 @@ export function drawPlate(ctx: CanvasRenderingContext2D, { name, width, height, 
   ctx.textBaseline = 'middle';
   const words = name.split(' ');
   const lines = words.length > 1 ? [words[0], words.slice(1).join(' ')] : words;
-  let size = lines.length > 1 ? 76 : most;
+  let size = lines.length > 1 ? Math.min(76, h * 0.5) : most;
   ctx.font = `700 ${size}px ${FONT}`;
   const widest = Math.max(...lines.map((l) => ctx.measureText(l).width));
   size *= Math.min(1, (w - 30) / widest);

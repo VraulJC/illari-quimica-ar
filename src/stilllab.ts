@@ -300,7 +300,7 @@ const FLASK = { x: -1.12, y: 0.68, r: 0.42 };
 const STILL_BURNER = 0.52;
 const NECK = FLASK.y + 1.0;
 const ARM = NECK - 0.1;
-const CYLINDER = { x: 1.45, r: 0.2, tall: 1.02, full: 0.84 };
+export const CYLINDER = { x: 1.45, r: 0.2, tall: 1.02, full: 0.84 };
 const FROM = new THREE.Vector3(FLASK.x, ARM, Z);
 const TO = new THREE.Vector3(CYLINDER.x - 0.02, 1.24, Z);
 const TAP_X = 0.42;
@@ -354,7 +354,7 @@ class Flask {
 }
 
 /** Probeta de 50 mL con el origen en su base. */
-function buildCylinder(): { object: THREE.Group; fill: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> } {
+export function buildCylinder(): { object: THREE.Group; fill: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> } {
   const { r, tall, full } = CYLINDER;
   const base = mesh(new THREE.CylinderGeometry(0.3, 0.32, 0.06, 40), plain(0x2f6fb8, 0.5));
   base.position.y = 0.03;
