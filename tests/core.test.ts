@@ -1,4 +1,3 @@
-import { inflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { classify, formatScientific, hydrogenConcentration, indicatorColorName, pHFromHydrogen, universalIndicator, type Category } from '../src/chemistry';
 import { GestureReader, videoToScreen, wrapAngle, type Point } from '../src/gestures';
@@ -2631,10 +2630,14 @@ describe('química orgánica y polímeros', () => {
     expect(ASPIRIN_RACK.length).toBe(6);
     // El rendimiento del PDF es el mismo que se ve en pantalla.
     const r = aspirin({ acid: false });
-    const pdf = Buffer.from(await buildReport(r, 'Ana'));
+    const bytes = await buildReport(r, 'Ana');
+    const raw = new TextDecoder('latin1').decode(bytes);
     let text = '';
-    for (let i = pdf.indexOf('stream\n'); i >= 0; i = pdf.indexOf('stream\n', i + 7)) try { text += inflateSync(pdf.subarray(i + 7)).toString('latin1'); } catch { /* no es un bloque comprimido */ }
-    const hex = Buffer.from(`${(r.yield! * 100).toFixed(1).replace('.', ',')}`, 'latin1').toString('hex').toUpperCase();
+    for (const { index, 0: block } of raw.matchAll(/(?<!end)stream\n[^]*?\nendstream/g)) {
+      const body = new Blob([bytes.slice(index + 7, index + block.length - 10)]).stream().pipeThrough(new DecompressionStream('deflate'));
+      text += await new Response(body).text().catch(() => '');
+    }
+    const hex = [...(r.yield! * 100).toFixed(1).replace('.', ',')].map((c) => c.charCodeAt(0).toString(16)).join('').toUpperCase();
     expect(text).toContain(`<${hex}`);
   });
 });
