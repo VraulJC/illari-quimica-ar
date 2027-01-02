@@ -6,6 +6,7 @@ import { GRAHAM_SLIPS, GrahamRun, grahamToolName } from './graham';
 import { MOLAR_SLIPS, MolarRun, molarToolName } from './molar';
 import { KINETICS_SLIPS, KineticsRun, kineticsToolName, paceSlots } from './kinetics';
 import { ELECTROLYSIS_POLES, ELECTROLYSIS_SLIPS, ElectrolysisRun, electrolysisToolName, GALVANIC_POLES, GALVANIC_SLIPS, GalvanicRun, galvanicToolName } from './cells';
+import { FLAME_SLIPS, flameName, FlameRun } from './flame';
 import { BottleRun, bottleToolName, FATES, MASS_SLIPS, woolName, WoolRun } from './mass';
 import { DENSITY_SLIPS, LIQUID_SLOTS, liquidPlate, LiquidRun, SolidRun, solidSlots, solidToolName } from './density';
 import { HYDROLYSIS_SLIPS, HydrolysisRun, hydrolysisToolName, natures } from './hydrolysis';
@@ -16,7 +17,7 @@ import { grams, inText, mmol, number, type Practice as Exercise, percent as port
 import { instrumentName, Precipitation, REAGENTS, SLIPS, type InstrumentId, type OutcomeId } from './precipitation';
 import { BAD, formatDate, formatDuration, GOOD, GREY, plural, Sheet, type Cell } from './sheet';
 
-type Practice = Sorting | Mixture | Precipitation | GasRun | HeatRun | MolarRun | GrahamRun | SolubilityRun | SolutionRun | KineticsRun | TitrationRun | HydrolysisRun | GalvanicRun | ElectrolysisRun | SolidRun | LiquidRun | BottleRun | WoolRun;
+type Practice = Sorting | Mixture | Precipitation | GasRun | HeatRun | MolarRun | GrahamRun | SolubilityRun | SolutionRun | KineticsRun | TitrationRun | HydrolysisRun | GalvanicRun | ElectrolysisRun | SolidRun | LiquidRun | BottleRun | WoolRun | FlameRun;
 
 const BLANK = '______________________________';
 
@@ -374,6 +375,21 @@ const electrolysisReport = (run: ElectrolysisRun, ...rest: [string, Date, Uint8A
   slips: run.slips.map((id) => ELECTROLYSIS_SLIPS[id].text),
 }, ...rest));
 
+const FLAME_TITLES = { aire: 'llama amarilla y azul', comunes: 'sodio y cobre', otras: 'potasio y estroncio', incognitas: 'tres muestras desconocidas', mezcla: 'un color escondido' };
+const flameReport = (run: FlameRun, ...rest: [string, Date, Uint8Array?]) => (run.mode === 'basico' ? exerciseReport(run, {
+  title: `Ensayo a la llama: ${FLAME_TITLES[run.item]}`, questions: 2,
+  tool: (id) => flameName(id as 'asa'), product: (id) => run.productName(id as 'na'),
+}, ...rest) : routineReport(run, {
+  title: `Ensayo a la llama: ${FLAME_TITLES[run.item]}`,
+  equation: 'Cada metal da un color propio',
+  figure: [`${run.hits} de 3`, 'muestras identificadas'],
+  measured: run.seen.some((s) => s !== null),
+  slotName: (id) => run.slotName(id as 'na'),
+  measures: run.measures,
+  tool: flameName,
+  slips: run.slips.map((id) => FLAME_SLIPS[id].text),
+}, ...rest));
+
 const fateName = (id: string) => FATES.find((t) => t.id === id)!.name;
 const bottleReport = (run: BottleRun, ...rest: [string, Date, Uint8Array?]) => (run.mode === 'basico' ? exerciseReport(run, {
   title: `Conservación de la masa: ${run.item === 'azucar' ? 'azúcar en agua' : run.item === 'abierto' ? 'sin tapa' : 'con tapa'}`, questions: 2,
@@ -499,6 +515,7 @@ export function buildReport(practice: Practice, student: string, date = new Date
   if (practice instanceof GasRun) return practice.reaction ? gasExercise(practice, student, date, logo) : gasReport(practice, student, date, logo);
   if (practice instanceof MolarRun) return molarReport(practice, student, date, logo);
   if (practice instanceof GrahamRun) return grahamReport(practice, student, date, logo);
+  if (practice instanceof FlameRun) return flameReport(practice, student, date, logo);
   if (practice instanceof BottleRun) return bottleReport(practice, student, date, logo);
   if (practice instanceof WoolRun) return woolReport(practice, student, date, logo);
   if (practice instanceof SolidRun) return solidReport(practice, student, date, logo);
@@ -534,7 +551,7 @@ export function reportName(activity: string, student: string, mode: Mode, date: 
 
 export async function reportFile(practice: Practice, student: string, date = new Date()): Promise<File> {
   const bytes = await buildReport(practice, student, date, await loadLogo());
-  const name = reportName(practice instanceof Sorting ? 'materiales' : practice instanceof Mixture ? 'mezclas' : practice instanceof GasRun ? 'gases' : practice instanceof HeatRun ? 'termoquimica' : practice instanceof MolarRun ? 'volumen-molar' : practice instanceof GrahamRun ? 'graham' : practice instanceof BottleRun || practice instanceof WoolRun ? `masa-${practice.item}` : practice instanceof SolidRun || practice instanceof LiquidRun ? `densidad-${practice.item}` : practice instanceof GalvanicRun ? 'pila' : practice instanceof ElectrolysisRun ? `electrolisis${practice.mode === 'basico' ? `-${practice.item}` : ''}` : practice instanceof TitrationRun ? `titulacion-${practice.item}` : practice instanceof HydrolysisRun ? `equilibrio-${practice.item}` : practice instanceof KineticsRun ? `cinetica-${practice.item}` : practice instanceof SolubilityRun ? 'solubilidad' : practice instanceof SolutionRun ? (practice.item === 'dilucion' ? 'dilucion' : 'solucion-naoh') : 'precipitacion', student, practice.mode, date);
+  const name = reportName(practice instanceof Sorting ? 'materiales' : practice instanceof Mixture ? 'mezclas' : practice instanceof GasRun ? 'gases' : practice instanceof HeatRun ? 'termoquimica' : practice instanceof MolarRun ? 'volumen-molar' : practice instanceof GrahamRun ? 'graham' : practice instanceof FlameRun ? `llama-${practice.item}` : practice instanceof BottleRun || practice instanceof WoolRun ? `masa-${practice.item}` : practice instanceof SolidRun || practice instanceof LiquidRun ? `densidad-${practice.item}` : practice instanceof GalvanicRun ? 'pila' : practice instanceof ElectrolysisRun ? `electrolisis${practice.mode === 'basico' ? `-${practice.item}` : ''}` : practice instanceof TitrationRun ? `titulacion-${practice.item}` : practice instanceof HydrolysisRun ? `equilibrio-${practice.item}` : practice instanceof KineticsRun ? `cinetica-${practice.item}` : practice instanceof SolubilityRun ? 'solubilidad' : practice instanceof SolutionRun ? (practice.item === 'dilucion' ? 'dilucion' : 'solucion-naoh') : 'precipitacion', student, practice.mode, date);
   return new File([bytes as Uint8Array<ArrayBuffer>], name, { type: 'application/pdf' });
 }
 

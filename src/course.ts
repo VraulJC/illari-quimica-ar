@@ -4,7 +4,7 @@ import type { Mode } from './materials';
 import { EXERCISES } from './mixture';
 import { REACTIONS } from './precipitation';
 
-export type ActivityId = 'materiales' | 'mezcla' | 'precipitados' | 'gases' | 'acidos' | 'calor' | 'leyes' | 'soluciones' | 'cinetica' | 'titulacion' | 'equilibrio' | 'electroquimica' | 'densidad' | 'masa';
+export type ActivityId = 'materiales' | 'mezcla' | 'precipitados' | 'gases' | 'acidos' | 'calor' | 'leyes' | 'soluciones' | 'cinetica' | 'titulacion' | 'equilibrio' | 'electroquimica' | 'densidad' | 'masa' | 'llama';
 
 /** Lo que se hace en una mesa. */
 export interface Experiment {
@@ -150,6 +150,16 @@ export const LABS: Laboratory[] = [
       { name: 'Lana de acero que arde', about: 'Averigua por qué pesa más después de quemarse.', mode: 'avanzado', item: 'lana' },
     ],
   },
+  {
+    id: 'llama', title: 'Ensayo a la llama', short: 'La llama', about: 'Reconoce un metal por el color que da al fuego.',
+    experiments: [
+      { name: 'Llama amarilla y azul', about: 'Enciende el mechero y mira cuál deja hollín.', mode: 'basico', item: 'aire' },
+      { name: 'Sodio y cobre', about: 'Prueba dos sales y guárdalas según su color.', mode: 'basico', item: 'comunes' },
+      { name: 'Potasio y estroncio', about: 'Otros dos colores: uno pálido y uno intenso.', mode: 'basico', item: 'otras' },
+      { name: 'Tres muestras desconocidas', about: 'Descubre qué metal tiene cada una, sin pistas.', mode: 'avanzado', item: 'incognitas' },
+      { name: 'Un color escondido', about: 'El sodio tapa al potasio. Usa el vidrio azul.', mode: 'avanzado', item: 'mezcla' },
+    ],
+  },
 ];
 
 /** Los experimentos de un laboratorio en esa modalidad, por su posición en la lista completa. */
@@ -166,7 +176,7 @@ export const numberOf = (lab: number, experiment: number): number => {
 
 /** Claves de cuando se completaba un nivel entero, para no perder ese avance. */
 const OLD_KEYS: Record<ActivityId, string> = {
-  materiales: 'illari.materiales', mezcla: 'illari.mezcla', precipitados: 'illari.precipitados', gases: 'illari.gases', acidos: 'illari.nivel1', calor: 'illari.calor', leyes: 'illari.leyes', soluciones: 'illari.soluciones', cinetica: 'illari.cinetica', titulacion: 'illari.titulacion', equilibrio: 'illari.equilibrio', electroquimica: 'illari.electroquimica', densidad: 'illari.densidad', masa: 'illari.masa',
+  materiales: 'illari.materiales', mezcla: 'illari.mezcla', precipitados: 'illari.precipitados', gases: 'illari.gases', acidos: 'illari.nivel1', calor: 'illari.calor', leyes: 'illari.leyes', soluciones: 'illari.soluciones', cinetica: 'illari.cinetica', titulacion: 'illari.titulacion', equilibrio: 'illari.equilibrio', electroquimica: 'illari.electroquimica', densidad: 'illari.densidad', masa: 'illari.masa', llama: 'illari.llama',
 };
 const key = (id: ActivityId, experiment: number) => `illari.hecho.${id}.${experiment + 1}`;
 

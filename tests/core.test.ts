@@ -5,6 +5,7 @@ import { CHALLENGE, DROPS, hintText, Level1, MAX_HINTS, SUBSTANCES, TARGET_ML } 
 import { ElectrolysisRun, GalvanicRun } from '../src/cells';
 import { LiquidRun, SolidRun, STUFF } from '../src/density';
 import { BottleRun, gasOf, WoolRun } from '../src/mass';
+import { FlameRun, METALS, type PlaceId } from '../src/flame';
 import { LABS, tables } from '../src/course';
 import { GRAHAM_RACK, GrahamRun, type GrahamToolId, TRAVEL_S } from '../src/graham';
 import { CAPACITY, MolarRun, type MolarToolId, REACT_S } from '../src/molar';
@@ -1765,5 +1766,104 @@ describe('conservación de la masa', () => {
     const left = [new BottleRun('azucar'), new BottleRun('abierto'), new BottleRun('cerrado'), new BottleRun('gas', 'avanzado'), new WoolRun()];
     for (const r of left) r.finish();
     for (const r of [...done, ...left]) expect((await buildReport(r, 'Ana')).length).toBeGreaterThan(1000);
+  });
+});
+
+describe('ensayo a la llama', () => {
+  const go = (r: FlameRun, tool: string, place: PlaceId = 'llama') => {
+    r.place = place;
+    expect([tool, place, r.begin(tool as never), r.message]).toEqual([tool, place, true, r.message]);
+    for (let i = 0; i < 2000 && r.active; i++) r.tick(0.01);
+  };
+  const close = (r: FlameRun) => {
+    for (const p of r.products) expect(r.store(p, p)).toBe(true);
+    if (r.mode === 'avanzado') r.calculate();
+    while (r.calculation) {
+      expect([r.calculation.options.length, new Set(r.calculation.options.map((o) => o.text)).size]).toEqual([3, 3]);
+      r.answer(r.calculation.options.find((o) => o.correct)!);
+    }
+    expect(r.complete).toBe(true);
+  };
+  const test = (r: FlameRun, i: number, clean = true) => {
+    if (clean && r.residue.length) go(r, 'asa', 'hcl');
+    go(r, 'asa', i as 0);
+    go(r, 'asa');
+  };
+  const start = (item: 'incognitas' | 'mezcla', air = true) => {
+    const r = new FlameRun(item, 'avanzado');
+    expect(r.begin('asa') && r.at === 'llama').toBe(false);
+    r.end();
+    r.load = null;
+    go(r, 'fosforo');
+    if (air) go(r, 'aire');
+    return r;
+  };
+
+  it('en básico: el hollín, los colores y el asa limpia', () => {
+    const r = new FlameRun('aire');
+    expect([r.begin('c0'), r.canGrab('aire')]).toEqual([false, false]);
+    for (const t of ['fosforo', 'c1', 'aire', 'c0']) go(r, t);
+    expect([r.ready, r.step, r.bowlOf('amarilla'), r.store('azul', 'amarilla')]).toEqual([true, r.goals.length - 1, 1, false]);
+    close(r);
+    for (const item of ['comunes', 'otras'] as const) for (const [a, b] of [[0, 1], [1, 0]] as const) {
+      const s = new FlameRun(item);
+      s.place = 'llama';
+      expect(s.begin('asa')).toBe(false);
+      test(s, a);
+      s.place = b;
+      expect(s.begin('asa')).toBe(false);
+      test(s, b);
+      expect([s.ready, s.step, s.slotIds.length]).toEqual([true, s.goals.length - 1, 3]);
+      close(s);
+    }
+  });
+  it('en avanzado cada muestra muestra su color si el asa está limpia', () => {
+    const found = new Set<string>();
+    for (let n = 0; n < 60; n++) {
+      const r = start('incognitas');
+      expect([new Set(r.slotIds).size, [...r.slotIds].sort()]).toEqual([3, r.metals.map(([m]) => m).sort()]);
+      for (const i of [0, 1, 2]) test(r, i);
+      r.metals.forEach(([m], i) => { found.add(m); expect(r.seen[i]!.text).toBe(METALS[m].seen); });
+      expect(r.slips).toEqual([]);
+      close(r);
+      expect([r.hits, r.rightCalculations]).toEqual([3, 3]);
+    }
+    expect(found.size).toBe(6);
+  });
+  it('un asa sucia o una llama amarilla engañan, y repetir bien lo corrige', () => {
+    const r = start('incognitas');
+    const na = r.metals.findIndex(([m]) => m === 'na');
+    const other = (na + 1) % 3;
+    test(r, na);
+    test(r, other, false);
+    expect([r.slips, r.seen[other]!.text]).toEqual([['sucia'], METALS.na.seen]);
+    test(r, (na + 2) % 3);
+    expect(r.ready).toBe(true);
+    test(r, other);
+    expect([r.slips, r.ready]).toEqual([[], true]);
+    close(r);
+    const dim = start('incognitas', false);
+    for (const i of [0, 1, 2]) test(dim, i);
+    expect(dim.slips).toEqual(['amarilla']);
+    close(dim);
+  });
+  it('el vidrio azul descubre al potasio', () => {
+    for (let n = 0; n < 12; n++) for (const glass of [true, false]) {
+      const r = start('mezcla');
+      for (const i of [0, 1, 2]) test(r, i);
+      if (glass) { go(r, 'vidrio'); for (const i of [0, 1, 2]) test(r, i); }
+      const mixed = r.metals.findIndex((m) => m.length > 1);
+      expect(r.seen[mixed]!.text.includes('violeta')).toBe(glass);
+      close(r);
+      expect(r.slips).toEqual(glass ? [] : ['vidrio']);
+    }
+  });
+  it('crean los reportes, completos y a medias', async () => {
+    const done = start('mezcla');
+    for (const i of [0, 1, 2]) test(done, i);
+    close(done);
+    const left = (['aire', 'comunes', 'otras'] as const).map((i) => new FlameRun(i)).concat(new FlameRun('incognitas', 'avanzado'), new FlameRun('mezcla', 'avanzado'));
+    for (const r of left) r.finish();
+    for (const r of [done, ...left]) expect((await buildReport(r, 'Ana')).length).toBeGreaterThan(1000);
   });
 });

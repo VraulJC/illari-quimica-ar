@@ -175,6 +175,10 @@ function tubes(p: Painter, x: number, y: number, colors: string[]): void {
 function burner(p: Painter, x: number, y: number): void {
   p.rect(x + 1, y - 2, 6, 2, '#4a5568').rect(x + 3, y - 8, 2, 6, METAL).rect(x + 2, y - 12, 4, 4, '#3f8fe0').rect(x + 3, y - 14, 2, 4, '#9fd4ff');
 }
+/** Mechero con la llama de un color. */
+function torch(p: Painter, x: number, y: number, color: string): void {
+  p.rect(x + 1, y - 2, 7, 2, '#4a5568').rect(x + 3, y - 9, 3, 7, METAL).rect(x + 2, y - 15, 5, 6, color).rect(x + 3, y - 19, 3, 5, color).rect(x + 4, y - 12, 1, 3, '#fff6d8');
+}
 function funnel(p: Painter, x: number, y: number, color: string): void {
   p.rect(x, y - 16, 1, 16, '#4a5568').rect(x, y - 12, 4, 1, '#4a5568').rect(x - 1, y - 1, 5, 1, '#4a5568');
   p.rect(x + 3, y - 14, 9, 2, '#f7f3e6').rect(x + 4, y - 12, 7, 2, color).rect(x + 6, y - 10, 3, 2, GLASS).rect(x + 7, y - 8, 1, 2, GLASS);
@@ -308,6 +312,11 @@ const ON_TABLE: Record<string, (p: Painter, x: number, y: number) => void> = {
   '132': (p, x, y) => { weigher(p, x + 6, y); jar(p, x + 11, y - 6, '#dbe9ee', true); pad(p, x + 36, y); },
   '133': (p, x, y) => { weigher(p, x + 2, y); jar(p, x + 7, y - 6, '#dbe9ee', true); pad(p, x + 24, y); beaker(p, x + 44, y, '#f4f5f7'); },
   '134': (p, x, y) => { weigher(p, x + 6, y); p.rect(x + 9, y - 10, 12, 4, '#4a4e57').rect(x + 11, y - 12, 7, 2, '#ef8a2c').rect(x + 13, y - 14, 3, 2, '#ffd75a'); pad(p, x + 36, y); },
+  '140': (p, x, y) => { torch(p, x + 14, y, '#ffc23a'); dish(p, x + 30, y, '#3a3d45'); },
+  '141': (p, x, y) => { dish(p, x + 2, y, '#f4f5f7'); dish(p, x + 17, y, '#3fb8a0'); torch(p, x + 42, y, '#ffb400'); },
+  '142': (p, x, y) => { dish(p, x + 2, y, '#f4f5f7'); dish(p, x + 17, y, '#f4f5f7'); torch(p, x + 42, y, '#f0343a'); },
+  '143': (p, x, y) => { for (const i of [0, 1, 2]) dish(p, x + 1 + i * 13, y, '#f4f5f7'); torch(p, x + 45, y, '#19d08a'); },
+  '144': (p, x, y) => { for (const i of [0, 1, 2]) dish(p, x + 1 + i * 13, y, '#f4f5f7'); torch(p, x + 45, y, '#b07cff'); },
 };
 /** De dónde salen burbujas en cada mesa: posición y color. */
 export const BUBBLES: Record<string, [number, string]> = {

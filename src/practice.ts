@@ -199,12 +199,15 @@ export abstract class Routine<Tool extends string, Product extends string> exten
   }
 
   /** En básico cada producto solo entra en su lugar; en avanzado, en cualquiera que esté libre. */
-  store(product: Product, slot: Product): boolean {
+  store(product: Product, slot: Product): boolean { return this.storeWith(product, slot, this.outcomes.find((o) => o.id === product)?.hint ?? ''); }
+
+  /** `hint` explica por qué no es su lugar. */
+  protected storeWith(product: Product, slot: Product, hint: string): boolean {
     if (!this.canTake(product) || [...this.stored].some(([p, s]) => s === slot && p !== product)) return false;
     this.refused = this.mode === 'basico' && product !== slot;
     if (this.refused) {
       this.misstored.push({ product, slot });
-      this.message = this.outcomes.find((o) => o.id === product)!.hint;
+      this.message = hint;
       return false;
     }
     this.stored.set(product, slot);
