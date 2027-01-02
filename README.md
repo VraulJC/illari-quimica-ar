@@ -28,6 +28,7 @@ En básico se ven los experimentos cortos, con pistas; en avanzado, la práctica
 9. **Cinética química**: listo. Con la reacción reloj del yodo se mide cuánto tarda en aparecer el azul al cambiar la concentración, la temperatura o el catalizador. En avanzado se calculan la velocidad, el orden de cada reactivo y k; usar mal el cronómetro, no agitar, no igualar los volúmenes o no esperar el baño aleja el resultado.
 10. **Titulación**: listo. Se neutraliza HCl o vinagre con NaOH desde una bureta con llave, hasta el primer rosa de la fenolftaleína. En avanzado se calcula la concentración del HCl o el % m/V del vinagre; no enjuagar la bureta, pasarse del rosa o aforar mal altera el resultado.
 11. **Equilibrio ácido-base**: listo. Se mide con un pHmetro el pH de tres sales, y se prepara acetato de sodio para calcular su constante de hidrólisis. Un pHmetro sucio, mojado o retirado antes de tiempo desvía la lectura.
+12. **Celdas electroquímicas**: listo. Se arma la pila de zinc y cobre y se compara su voltaje con la ecuación de Nernst; y se hace la electrólisis del KI en un tubo en U, con las pruebas de fenolftaleína y cloroformo. En avanzado, no lijar las barras, cruzar los cables o apagar la fuente muy pronto altera el resultado.
 
 ## Cómo enseña
 
@@ -78,10 +79,11 @@ En un teléfono, la cámara solo funciona si la página se abre con `https`.
 - `src/solubility.ts`, `src/solution.ts`: curva de solubilidad del KNO₃ y preparación de soluciones, con sus cálculos
 - `src/kinetics.ts`: reacción reloj del yodo, con sus cálculos
 - `src/titration.ts`, `src/hydrolysis.ts`: titulación, y pH e hidrólisis de sales
+- `src/cells.ts`: pila de zinc y cobre, y electrólisis del KI
 - `src/practice.ts`: lo común a las prácticas sobre la mesa: fases, preguntas y duración
-- `src/talk.ts`, `src/mixture-talk.ts`, `src/precipitation-talk.ts`, `src/gas-talk.ts`, `src/heat-talk.ts`, `src/law-talk.ts`, `src/solution-talk.ts`, `src/kinetics-talk.ts`, `src/titration-talk.ts`: textos de esas prácticas
+- `src/talk.ts`, `src/mixture-talk.ts`, `src/precipitation-talk.ts`, `src/gas-talk.ts`, `src/heat-talk.ts`, `src/law-talk.ts`, `src/solution-talk.ts`, `src/kinetics-talk.ts`, `src/titration-talk.ts`, `src/cells-talk.ts`: textos de esas prácticas
 - `src/bench.ts`: mesa y estantes comunes: tomar, usar, soltar y guardar
-- `src/mixlab.ts`, `src/preciplab.ts`, `src/gaslab.ts`, `src/heatlab.ts`, `src/molarlab.ts`, `src/grahamlab.ts`, `src/solubilitylab.ts`, `src/solutionlab.ts`, `src/kineticslab.ts`, `src/titrationlab.ts`, `src/hydrolysislab.ts`: escena de cada práctica
+- `src/mixlab.ts`, `src/preciplab.ts`, `src/gaslab.ts`, `src/heatlab.ts`, `src/molarlab.ts`, `src/grahamlab.ts`, `src/solubilitylab.ts`, `src/solutionlab.ts`, `src/kineticslab.ts`, `src/titrationlab.ts`, `src/hydrolysislab.ts`, `src/cellslab.ts`: escena de cada práctica
 - `src/report.ts`: reportes en PDF, creados en el propio dispositivo
 - `src/sheet.ts`: diseño de la hoja del reporte
 - `src/stage.ts`: cámara 3D y encuadre comunes a las escenas

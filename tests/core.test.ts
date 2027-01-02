@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { classify, formatScientific, hydrogenConcentration, indicatorColorName, pHFromHydrogen, universalIndicator, type Category } from '../src/chemistry';
 import { GestureReader, videoToScreen, wrapAngle, type Point } from '../src/gestures';
 import { CHALLENGE, DROPS, hintText, Level1, MAX_HINTS, SUBSTANCES, TARGET_ML } from '../src/level1';
+import { ElectrolysisRun, GalvanicRun } from '../src/cells';
 import { LABS, tables } from '../src/course';
 import { GRAHAM_RACK, GrahamRun, type GrahamToolId, TRAVEL_S } from '../src/graham';
 import { CAPACITY, MolarRun, type MolarToolId, REACT_S } from '../src/molar';
@@ -1443,5 +1444,132 @@ describe('recorrido', () => {
         if (lab.id) expect(placed.length).toBeGreaterThan(0);
       });
     }
+  });
+});
+
+describe('electroquímica', () => {
+  const go = (r: GalvanicRun | ElectrolysisRun, tool: string, stop = () => false) => {
+    expect([tool, r.begin(tool as never), r.message]).toEqual([tool, true, r.message]);
+    for (let i = 0; i < 3000 && r.active && !r.enough && !stop(); i++) r.tick(0.01, 0.03);
+    r.end();
+  };
+  const close = (r: GalvanicRun | ElectrolysisRun) => {
+    for (const p of r.products) expect(r.store(p, p)).toBe(true);
+    if (r.mode === 'avanzado') r.calculate();
+    while (r.calculation) {
+      expect([r.calculation.options.length, new Set(r.calculation.options.map((o) => o.text)).size]).toEqual([3, 3]);
+      r.answer(r.calculation.options.find((o) => o.correct)!);
+    }
+  };
+  const clip = (r: GalvanicRun, id: 'rojo' | 'negro', bar: 'cobre' | 'zinc') => { r.probe = bar; go(r, id); };
+  const cell = ({ water = 0, sand = true, swap = false } = {}) => {
+    const r = new GalvanicRun('avanzado');
+    go(r, 'cuso4', () => r.copper >= 100);
+    if (water) go(r, 'agua', () => r.water >= water);
+    go(r, 'znso4');
+    if (sand) go(r, 'lija');
+    for (const t of ['cobre', 'zinc', 'pocillo']) go(r, t);
+    clip(r, 'rojo', swap ? 'zinc' : 'cobre');
+    clip(r, 'negro', swap ? 'cobre' : 'zinc');
+    go(r, 'voltimetro');
+    return r;
+  };
+  const split = ({ minutes = 7, flip = false, mistake = false } = {}) => {
+    const r = new ElectrolysisRun('electrolisis', 'avanzado');
+    go(r, 'ki', () => r.solution >= 45);
+    go(r, 'grafito');
+    r.limb = flip ? 1 : 0; go(r, 'negro');
+    r.limb = flip ? 0 : 1; go(r, 'rojo');
+    go(r, 'fuente', () => r.minutes >= minutes);
+    const take = (pole: string) => { r.limb = r.pole(0) === pole ? 0 : 1; go(r, 'pipeta'); go(r, 'pipeta'); };
+    if (mistake) { take('catodo'); go(r, 'cloroformo'); expect(r.samples[0].side).toBe(null); }
+    take('catodo');
+    go(r, 'fenolftaleina');
+    take('anodo');
+    go(r, 'cloroformo');
+    go(r, 'bagueta');
+    return r;
+  };
+
+  it('la pila básica se arma en cualquier orden de barras y cables', () => {
+    for (const [a, b] of [['cobre', 'zinc'], ['zinc', 'cobre']] as const) {
+      const r = new GalvanicRun();
+      expect(r.begin('pocillo')).toBe(false);
+      for (const t of [a, b, 'pocillo']) go(r, t);
+      r.probe = 'zinc';
+      expect([r.begin('rojo'), r.begin('voltimetro')]).toEqual([false, false]);
+      clip(r, 'negro', 'zinc');
+      clip(r, 'rojo', 'cobre');
+      go(r, 'voltimetro');
+      expect([r.ready, r.step, Math.abs(r.reading! - 1.1) < 0.02, r.store('anodo', 'catodo')]).toEqual([true, r.goals.length - 1, true, false]);
+      close(r);
+      expect(r.complete).toBe(true);
+    }
+  });
+  it('el voltaje sigue a Nernst, y los errores lo alteran', () => {
+    for (const water of [0, 30, 100]) {
+      const r = cell({ water });
+      expect([r.slips, Math.abs(r.reading! - r.expected) < 0.021]).toEqual([[], true]);
+      close(r);
+      expect([r.complete, r.rightCalculations]).toEqual([true, 3]);
+    }
+    expect([cell({ sand: false }).slips, cell({ sand: false }).reading! < 1.03]).toEqual([['lija'], true]);
+    expect([cell({ swap: true }).slips, cell({ swap: true }).reading! < -1]).toEqual([['polaridad'], true]);
+    const r = new GalvanicRun('avanzado');
+    expect([r.begin('zinc'), r.begin('voltimetro')]).toEqual([false, false]);
+  });
+  it('los cables se pueden cambiar de barra antes de medir', () => {
+    const r = new GalvanicRun('avanzado');
+    for (const t of ['cuso4', 'znso4', 'lija', 'cobre', 'zinc', 'pocillo']) go(r, t);
+    clip(r, 'rojo', 'zinc');
+    clip(r, 'negro', 'cobre');
+    clip(r, 'rojo', 'cobre');
+    expect(r.clips).toEqual({ rojo: 'cobre', negro: 'zinc' });
+  });
+  it('la electrólisis básica prueba un solo lado', () => {
+    for (const item of ['catodo', 'anodo'] as const) {
+      const r = new ElectrolysisRun(item);
+      expect([r.begin('fuente'), r.begin('pipeta')]).toEqual([false, false]);
+      go(r, 'grafito');
+      go(r, 'fuente', () => r.minutes > 3);
+      expect(r.begin('pipeta')).toBe(false);
+      go(r, 'fuente');
+      r.limb = item === 'catodo' ? 1 : 0;
+      expect(r.begin('pipeta')).toBe(false);
+      r.limb = item === 'catodo' ? 0 : 1;
+      go(r, 'pipeta');
+      go(r, 'pipeta');
+      expect(r.begin(item === 'catodo' ? 'cloroformo' : 'fenolftaleina')).toBe(false);
+      go(r, item === 'catodo' ? 'fenolftaleina' : 'cloroformo');
+      if (item === 'anodo') go(r, 'bagueta');
+      expect([r.ready, r.step, r.products]).toEqual([true, r.goals.length - 1, [item]]);
+      close(r);
+      expect(r.complete).toBe(true);
+    }
+  });
+  it('en avanzado el cátodo es la barra del cable negro, sea cual sea', () => {
+    for (const flip of [false, true]) {
+      const r = split({ flip });
+      expect([r.slips, r.products, Math.abs(r.result! - (r.amps * 420) / 192.97) < 0.005]).toEqual([[], ['catodo', 'anodo'], true]);
+      close(r);
+      expect([r.complete, r.rightCalculations]).toEqual([true, 3]);
+    }
+    expect(split({ minutes: 3 }).slips).toEqual(['tiempo']);
+    expect(split({ mistake: true }).slips).toEqual(['prueba']);
+  });
+  it('una gota a medias se completa en el mismo tubo', () => {
+    const r = new ElectrolysisRun('catodo');
+    for (const t of ['grafito', 'fuente', 'pipeta', 'pipeta']) go(r, t);
+    go(r, 'fenolftaleina', () => r.samples[0].added > 0.4);
+    expect([r.ready, r.begin('bagueta')]).toEqual([false, false]);
+    go(r, 'fenolftaleina');
+    expect(r.ready).toBe(true);
+  });
+  it('crean los reportes, completos y a medias', async () => {
+    const done = [cell({ sand: false, swap: true, water: 50 }), split({ minutes: 2, mistake: true })];
+    for (const r of done) close(r);
+    const left = (['basico', 'avanzado'] as const).flatMap((mode) => [new GalvanicRun(mode), new ElectrolysisRun(mode === 'basico' ? 'anodo' : 'electrolisis', mode)]);
+    for (const r of left) r.finish();
+    for (const r of [...done, ...left]) expect((await buildReport(r, 'Ana')).length).toBeGreaterThan(1000);
   });
 });

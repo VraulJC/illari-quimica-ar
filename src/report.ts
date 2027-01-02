@@ -5,6 +5,7 @@ import { degrees, HEAT_SLIPS, type HeatToolId, FLOWS, HeatRun, heatToolName, REA
 import { GRAHAM_SLIPS, GrahamRun, grahamToolName } from './graham';
 import { MOLAR_SLIPS, MolarRun, molarToolName } from './molar';
 import { KINETICS_SLIPS, KineticsRun, kineticsToolName, paceSlots } from './kinetics';
+import { ELECTROLYSIS_POLES, ELECTROLYSIS_SLIPS, ElectrolysisRun, electrolysisToolName, GALVANIC_POLES, GALVANIC_SLIPS, GalvanicRun, galvanicToolName } from './cells';
 import { HYDROLYSIS_SLIPS, HydrolysisRun, hydrolysisToolName, natures } from './hydrolysis';
 import { PINKS, TITRATION_SLIPS, TitrationRun, titrationToolName } from './titration';
 import { SOLUBILITY_SLIPS, SolubilityRun, solubilityToolName, turnSlots } from './solubility';
@@ -13,7 +14,7 @@ import { grams, inText, mmol, number, type Practice as Exercise, percent as port
 import { instrumentName, Precipitation, REAGENTS, SLIPS, type InstrumentId, type OutcomeId } from './precipitation';
 import { BAD, formatDate, formatDuration, GOOD, GREY, plural, Sheet, type Cell } from './sheet';
 
-type Practice = Sorting | Mixture | Precipitation | GasRun | HeatRun | MolarRun | GrahamRun | SolubilityRun | SolutionRun | KineticsRun | TitrationRun | HydrolysisRun;
+type Practice = Sorting | Mixture | Precipitation | GasRun | HeatRun | MolarRun | GrahamRun | SolubilityRun | SolutionRun | KineticsRun | TitrationRun | HydrolysisRun | GalvanicRun | ElectrolysisRun;
 
 const BLANK = '______________________________';
 
@@ -344,6 +345,33 @@ const titrationReport = (run: TitrationRun, ...rest: [string, Date, Uint8Array?]
   slips: run.slips.map((id) => TITRATION_SLIPS[id].text),
 }, ...rest));
 
+const galvanicReport = (run: GalvanicRun, ...rest: [string, Date, Uint8Array?]) => (run.mode === 'basico' ? exerciseReport(run, {
+  title: 'Electroquímica: pila de zinc y cobre', questions: 2, tool: (id) => galvanicToolName(id as 'agua'), product: (id) => run.productName(id as 'anodo'),
+}, ...rest) : routineReport(run, {
+  title: 'Voltaje de la pila Zn-Cu',
+  equation: 'Zn + Cu²⁺ → Zn²⁺ + Cu',
+  figure: [run.result === null ? 'Sin medir' : run.show(run.result), 'voltaje de la pila'],
+  measured: run.result !== null,
+  slotName: (id) => GALVANIC_POLES.find((t) => t.id === id)!.name,
+  measures: run.measures,
+  tool: galvanicToolName,
+  slips: run.slips.map((id) => GALVANIC_SLIPS[id].text),
+}, ...rest));
+
+const electrolysisReport = (run: ElectrolysisRun, ...rest: [string, Date, Uint8Array?]) => (run.mode === 'basico' ? exerciseReport(run, {
+  title: `Electrólisis del KI: ${run.item === 'catodo' ? 'rosa en el cátodo' : 'yodo en el ánodo'}`, questions: 2,
+  tool: (id) => electrolysisToolName(id as 'ki'), product: (id) => run.productName(id as 'anodo'),
+}, ...rest) : routineReport(run, {
+  title: 'Electrólisis del KI',
+  equation: '2 I⁻ + 2 H₂O → I₂ + H₂ + 2 OH⁻',
+  figure: [run.result === null ? 'Sin medir' : run.show(run.result), 'yodo que formó la corriente'],
+  measured: run.result !== null,
+  slotName: (id) => ELECTROLYSIS_POLES.find((t) => t.id === id)!.name,
+  measures: run.measures,
+  tool: electrolysisToolName,
+  slips: run.slips.map((id) => ELECTROLYSIS_SLIPS[id].text),
+}, ...rest));
+
 const hydrolysisReport = (run: HydrolysisRun, ...rest: [string, Date, Uint8Array?]) => (run.mode === 'basico' ? exerciseReport(run, {
   title: `Equilibrio: ${run.item === 'sales' ? '¿ácida, neutra o básica?' : 'hidrólisis del acetato'}`, questions: 2,
   tool: (id) => hydrolysisToolName(id as 'agua'), product: (id) => run.productName(id as 'acida'),
@@ -416,6 +444,8 @@ export function buildReport(practice: Practice, student: string, date = new Date
   if (practice instanceof GasRun) return practice.reaction ? gasExercise(practice, student, date, logo) : gasReport(practice, student, date, logo);
   if (practice instanceof MolarRun) return molarReport(practice, student, date, logo);
   if (practice instanceof GrahamRun) return grahamReport(practice, student, date, logo);
+  if (practice instanceof GalvanicRun) return galvanicReport(practice, student, date, logo);
+  if (practice instanceof ElectrolysisRun) return electrolysisReport(practice, student, date, logo);
   if (practice instanceof TitrationRun) return titrationReport(practice, student, date, logo);
   if (practice instanceof HydrolysisRun) return hydrolysisReport(practice, student, date, logo);
   if (practice instanceof KineticsRun) return kineticsReport(practice, student, date, logo);
@@ -445,7 +475,7 @@ export function reportName(activity: string, student: string, mode: Mode, date: 
 
 export async function reportFile(practice: Practice, student: string, date = new Date()): Promise<File> {
   const bytes = await buildReport(practice, student, date, await loadLogo());
-  const name = reportName(practice instanceof Sorting ? 'materiales' : practice instanceof Mixture ? 'mezclas' : practice instanceof GasRun ? 'gases' : practice instanceof HeatRun ? 'termoquimica' : practice instanceof MolarRun ? 'volumen-molar' : practice instanceof GrahamRun ? 'graham' : practice instanceof TitrationRun ? `titulacion-${practice.item}` : practice instanceof HydrolysisRun ? `equilibrio-${practice.item}` : practice instanceof KineticsRun ? `cinetica-${practice.item}` : practice instanceof SolubilityRun ? 'solubilidad' : practice instanceof SolutionRun ? (practice.item === 'dilucion' ? 'dilucion' : 'solucion-naoh') : 'precipitacion', student, practice.mode, date);
+  const name = reportName(practice instanceof Sorting ? 'materiales' : practice instanceof Mixture ? 'mezclas' : practice instanceof GasRun ? 'gases' : practice instanceof HeatRun ? 'termoquimica' : practice instanceof MolarRun ? 'volumen-molar' : practice instanceof GrahamRun ? 'graham' : practice instanceof GalvanicRun ? 'pila' : practice instanceof ElectrolysisRun ? `electrolisis${practice.mode === 'basico' ? `-${practice.item}` : ''}` : practice instanceof TitrationRun ? `titulacion-${practice.item}` : practice instanceof HydrolysisRun ? `equilibrio-${practice.item}` : practice instanceof KineticsRun ? `cinetica-${practice.item}` : practice instanceof SolubilityRun ? 'solubilidad' : practice instanceof SolutionRun ? (practice.item === 'dilucion' ? 'dilucion' : 'solucion-naoh') : 'precipitacion', student, practice.mode, date);
   return new File([bytes as Uint8Array<ArrayBuffer>], name, { type: 'application/pdf' });
 }
 

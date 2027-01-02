@@ -4,7 +4,7 @@ import type { Mode } from './materials';
 import { EXERCISES } from './mixture';
 import { REACTIONS } from './precipitation';
 
-export type ActivityId = 'materiales' | 'mezcla' | 'precipitados' | 'gases' | 'acidos' | 'calor' | 'leyes' | 'soluciones' | 'cinetica' | 'titulacion' | 'equilibrio';
+export type ActivityId = 'materiales' | 'mezcla' | 'precipitados' | 'gases' | 'acidos' | 'calor' | 'leyes' | 'soluciones' | 'cinetica' | 'titulacion' | 'equilibrio' | 'electroquimica';
 
 /** Lo que se hace en una mesa. */
 export interface Experiment {
@@ -120,6 +120,16 @@ export const LABS: Laboratory[] = [
       { name: 'Constante de hidrólisis', about: 'Prepara acetato de sodio y calcula Kh, sin pistas.', mode: 'avanzado', item: 'hidrolisis' },
     ],
   },
+  {
+    id: 'electroquimica', title: 'Celdas electroquímicas', short: 'Electroquímica', about: 'Obtén electricidad de una reacción, y usa electricidad para provocar otra.',
+    experiments: [
+      { name: 'Pila de zinc y cobre', about: 'Arma la pila y mide su voltaje, con pistas.', mode: 'basico', item: 'pila' },
+      { name: 'Rosa en el cátodo', about: 'Pasa corriente por KI y prueba el lado negativo.', mode: 'basico', item: 'catodo' },
+      { name: 'Yodo en el ánodo', about: 'Pasa corriente por KI y prueba el lado positivo.', mode: 'basico', item: 'anodo' },
+      { name: 'Voltaje de la pila', about: 'Pila Zn-Cu y ecuación de Nernst, sin pistas.', mode: 'avanzado', item: 'pila' },
+      { name: 'Electrólisis del KI', about: 'Reconoce los dos productos, sin pistas y con cálculos.', mode: 'avanzado', item: 'electrolisis' },
+    ],
+  },
 ];
 
 /** Los experimentos de un laboratorio en esa modalidad, por su posición en la lista completa. */
@@ -136,7 +146,7 @@ export const numberOf = (lab: number, experiment: number): number => {
 
 /** Claves de cuando se completaba un nivel entero, para no perder ese avance. */
 const OLD_KEYS: Record<ActivityId, string> = {
-  materiales: 'illari.materiales', mezcla: 'illari.mezcla', precipitados: 'illari.precipitados', gases: 'illari.gases', acidos: 'illari.nivel1', calor: 'illari.calor', leyes: 'illari.leyes', soluciones: 'illari.soluciones', cinetica: 'illari.cinetica', titulacion: 'illari.titulacion', equilibrio: 'illari.equilibrio',
+  materiales: 'illari.materiales', mezcla: 'illari.mezcla', precipitados: 'illari.precipitados', gases: 'illari.gases', acidos: 'illari.nivel1', calor: 'illari.calor', leyes: 'illari.leyes', soluciones: 'illari.soluciones', cinetica: 'illari.cinetica', titulacion: 'illari.titulacion', equilibrio: 'illari.equilibrio', electroquimica: 'illari.electroquimica',
 };
 const key = (id: ActivityId, experiment: number) => `illari.hecho.${id}.${experiment + 1}`;
 

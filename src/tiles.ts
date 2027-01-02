@@ -213,6 +213,21 @@ function titrator(p: Painter, x: number, y: number, color: string): void {
   p.rect(x + 5, y - 28, 3, 14, GLASS).rect(x + 5, y - 25, 3, 11, '#e6f0f4').rect(x + 4, y - 14, 5, 1, '#eda033').rect(x + 6, y - 13, 1, 2, GLASS);
   p.rect(x + 5, y - 10, 3, 3, GLASS).rect(x + 4, y - 7, 5, 2, GLASS).rect(x + 3, y - 5, 7, 2, color).rect(x + 2, y - 3, 9, 3, color);
 }
+/** Pila: dos barras en un vaso azul, con su vaso de cerámica. */
+function cell(p: Painter, x: number, y: number): void {
+  p.rect(x, y - 14, 17, 14, GLASS).rect(x + 1, y - 10, 15, 9, '#4fa8dc').rect(x + 3, y - 20, 3, 17, '#c8703c').rect(x + 9, y - 13, 6, 11, '#d9b795').rect(x + 11, y - 20, 2, 8, '#c3cbd3');
+  p.rect(x + 3, y - 22, 3, 2, '#d03328').rect(x + 11, y - 22, 2, 2, '#22252c');
+}
+/** Tubo en U con sus barras de grafito. */
+function bent(p: Painter, x: number, y: number): void {
+  p.rect(x + 7, y - 26, 1, 26, METAL).rect(x + 3, y - 1, 9, 1, METAL);
+  p.rect(x, y - 19, 5, 15, GLASS).rect(x + 10, y - 19, 5, 15, GLASS).rect(x + 2, y - 6, 11, 4, '#e0c89a');
+  p.rect(x + 1, y - 15, 3, 11, '#dbe9ee').rect(x + 11, y - 15, 3, 11, '#b8651e').rect(x + 2, y - 23, 1, 15, '#22252c').rect(x + 12, y - 23, 1, 15, '#22252c');
+}
+/** Voltímetro o fuente de poder. */
+function device(p: Painter, x: number, y: number): void {
+  p.block(x, y - 15, 15, 15, '#eda033').rect(x + 2, y - 13, 11, 6, '#d9f2d0').rect(x + 4, y - 11, 7, 2, '#23262e').rect(x + 3, y - 4, 2, 2, '#22252c').rect(x + 10, y - 4, 2, 2, '#d03328');
+}
 /** pHmetro de mano en su soporte. */
 function meter(p: Painter, x: number, y: number): void {
   p.rect(x, y - 2, 9, 2, '#4a4f58').block(x + 2, y - 20, 5, 11, '#eda033').rect(x + 3, y - 18, 3, 3, '#c9f0c9').rect(x + 4, y - 9, 1, 7, GLASS);
@@ -270,6 +285,11 @@ const ON_TABLE: Record<string, (p: Painter, x: number, y: number) => void> = {
   '101': (p, x, y) => { volumetric(p, x + 6, y, '#cfe4ee'); beaker(p, x + 24, y, '#dbe9ee'); meter(p, x + 44, y); },
   '102': (p, x, y) => { beaker(p, x + 2, y, '#4fa8dc'); beaker(p, x + 16, y, '#dbe9ee'); beaker(p, x + 30, y, '#dbe9ee'); meter(p, x + 46, y); },
   '103': (p, x, y) => { dish(p, x + 2, y, '#fff'); volumetric(p, x + 19, y, '#cfe4ee'); beaker(p, x + 32, y, '#dbe9ee'); meter(p, x + 50, y); },
+  '110': (p, x, y) => { cell(p, x + 8, y); device(p, x + 36, y); },
+  '111': (p, x, y) => { bent(p, x + 4, y); tubes(p, x + 24, y, ['#f27fb0']); device(p, x + 38, y); },
+  '112': (p, x, y) => { bent(p, x + 4, y); tubes(p, x + 24, y, ['#8a3fb0']); device(p, x + 38, y); },
+  '113': (p, x, y) => { beaker(p, x + 2, y, '#4fa8dc'); cell(p, x + 17, y); device(p, x + 41, y); },
+  '114': (p, x, y) => { bent(p, x + 2, y); tubes(p, x + 22, y, ['#f27fb0', '#8a3fb0']); device(p, x + 40, y); },
 };
 /** De dónde salen burbujas en cada mesa: posición y color. */
 export const BUBBLES: Record<string, [number, string]> = {
