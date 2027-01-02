@@ -34,6 +34,8 @@ import { CurveRun, IodineRun, LensRun, MeltRun, VacuumRun } from './states';
 import { talkCurve, talkIodine, talkLens, talkMelt, talkVacuum } from './states-talk';
 import { ClipRun, FormulaRun, MolarRun as MoleRun } from './mole';
 import { talkClips, talkFormula, talkMolar as talkMoles } from './mole-talk';
+import { ColorRun, CopperRun, PlasticRun, RainRun, TurbidRun } from './env';
+import { talkColor, talkCopper, talkPlastic, talkRain, talkTurbid } from './env-talk';
 import { InkRun, MilkRun, StillRun } from './still';
 import { talkInk, talkMilk, talkStill } from './still-talk';
 import { type BottleId, BottleRun, WoolRun } from './mass';
@@ -286,6 +288,7 @@ const newBenches = () => {
     leyes: item === 'graham' ? new GrahamRun(mode) : new MolarRun(mode),
     soluciones: item === 'dilucion' || item === 'naoh' ? new SolutionRun(item, mode) : new SolubilityRun(mode),
     cinetica: new KineticsRun(activity === 'cinetica' ? item as KineticsId : 'concentracion', mode),
+    ambiente: item === 'lluvia' ? new RainRun(mode) : item === 'color' ? new ColorRun(mode) : item === 'plasticos' ? new PlasticRun(mode) : item === 'cobre' ? new CopperRun(mode) : new TurbidRun(mode),
     mol: activity === 'mol' && item === 'moles' ? new MoleRun(mode) : item === 'hidrato' || item === 'oxido' ? new FormulaRun(item, mode) : new ClipRun(mode),
     estados: activity === 'estados' && item === 'particulas' ? new LensRun(mode) : item === 'yodo' ? new IodineRun(mode) : item === 'incognita' ? new MeltRun(mode) : item === 'presion' ? new VacuumRun(mode) : new CurveRun(mode),
     precision: activity === 'precision' && item !== 'volumen' ? new WeighRun(item as WeighId, mode) : new VolumeRun(mode),
@@ -313,7 +316,7 @@ function restart(): void {
 }
 
 let renderer: WebGLRenderer | null = null;
-const stages: Partial<Record<ActivityId | 'graham' | `soluciones-${string}` | `cinetica-${string}` | `titulacion-${string}` | `equilibrio-${string}` | `electroquimica-${string}` | `densidad-${string}` | `masa-${string}` | `llama-${string}` | `separar-${string}` | `tipos-${string}` | `precision-${string}` | `estados-${string}` | `mol-${string}`, Stage>> = {};
+const stages: Partial<Record<ActivityId | 'graham' | `soluciones-${string}` | `cinetica-${string}` | `titulacion-${string}` | `equilibrio-${string}` | `electroquimica-${string}` | `densidad-${string}` | `masa-${string}` | `llama-${string}` | `separar-${string}` | `tipos-${string}` | `precision-${string}` | `estados-${string}` | `mol-${string}` | `ambiente-${string}`, Stage>> = {};
 /** Escena en uso. */
 let lab: Stage | null = null;
 let tracker: HandTracker | null = null;
@@ -405,6 +408,14 @@ async function loadStage(id: ActivityId): Promise<Stage> {
     const { item } = benches.llama;
     // Las placas de las incógnitas cambian en cada práctica: las pone la propia escena.
     return (stages[`llama-${item}`] ??= new FlameLab(renderer, () => benches.llama));
+  }
+  if (id === 'ambiente') {
+    const { ColorLab, FilterLab, PlasticLab, RainLab } = await import('./envlab');
+    const { ambiente: run } = benches;
+    if (run instanceof RainRun) return (stages['ambiente-lluvia'] ??= new RainLab(renderer, () => benches.ambiente as RainRun));
+    if (run instanceof ColorRun) return (stages['ambiente-color'] ??= new ColorLab(renderer, () => benches.ambiente as ColorRun));
+    if (run instanceof PlasticRun) return (stages['ambiente-plasticos'] ??= new PlasticLab(renderer, () => benches.ambiente as PlasticRun));
+    return stages[`ambiente-${run.item}`] ??= new FilterLab(renderer, () => benches.ambiente as TurbidRun | CopperRun);
   }
   if (id === 'mol') {
     const { ClipLab, FormulaLab, MolarLab: MoleLab } = await import('./molelab');
@@ -817,6 +828,10 @@ function talk(): Talk {
   if (activity === 'leyes') return talkLaw(benches.leyes, context);
   if (activity === 'cinetica') return talkKinetics(benches.cinetica, context);
   if (activity === 'llama') return talkFlame(benches.llama, context);
+  if (activity === 'ambiente') {
+    const { ambiente: run } = benches;
+    return run instanceof RainRun ? talkRain(run, context) : run instanceof ColorRun ? talkColor(run, context) : run instanceof PlasticRun ? talkPlastic(run, context) : run instanceof CopperRun ? talkCopper(run, context) : talkTurbid(run, context);
+  }
   if (activity === 'mol') {
     const { mol: run } = benches;
     return run instanceof FormulaRun ? talkFormula(run, context) : run instanceof MoleRun ? talkMoles(run, context) : talkClips(run, context);

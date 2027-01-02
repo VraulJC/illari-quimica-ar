@@ -4,7 +4,7 @@ import type { Mode } from './materials';
 import { EXERCISES } from './mixture';
 import { REACTIONS } from './precipitation';
 
-export type ActivityId = 'materiales' | 'mezcla' | 'precipitados' | 'gases' | 'acidos' | 'calor' | 'leyes' | 'soluciones' | 'cinetica' | 'titulacion' | 'equilibrio' | 'electroquimica' | 'densidad' | 'masa' | 'llama' | 'separar' | 'tipos' | 'precision' | 'estados' | 'mol';
+export type ActivityId = 'materiales' | 'mezcla' | 'precipitados' | 'gases' | 'acidos' | 'calor' | 'leyes' | 'soluciones' | 'cinetica' | 'titulacion' | 'equilibrio' | 'electroquimica' | 'densidad' | 'masa' | 'llama' | 'separar' | 'tipos' | 'precision' | 'estados' | 'mol' | 'ambiente';
 
 /** Lo que se hace en una mesa. */
 export interface Experiment {
@@ -209,6 +209,16 @@ export const LABS: Laboratory[] = [
       { name: 'La fórmula de un óxido', about: 'Quema magnesio y cuenta cuánto oxígeno tomó.', mode: 'avanzado', item: 'oxido' },
     ],
   },
+  {
+    id: 'ambiente', title: 'Química ambiental', short: 'Ambiente', about: '¿Cómo puede la química resolver problemas del mundo?',
+    experiments: [
+      { name: 'Agua turbia, agua clara', about: 'Junta el barro con alumbre y fíltralo.', mode: 'basico', item: 'turbia' },
+      { name: 'Lluvia ácida', about: 'Quema azufre y mira qué le pasa al agua y al mármol.', mode: 'basico', item: 'lluvia' },
+      { name: 'Atrapar un color', about: 'Pasa agua con tinte por arena y por carbón.', mode: 'basico', item: 'color' },
+      { name: '¿Qué plástico es?', about: 'Separa cuatro plásticos según dónde floten.', mode: 'avanzado', item: 'plasticos' },
+      { name: 'Agua con cobre', about: 'Limpia agua de mina con cal, sin pasarte.', mode: 'avanzado', item: 'cobre' },
+    ],
+  },
 ];
 
 /** Los experimentos de un laboratorio en esa modalidad, por su posición en la lista completa. */
@@ -225,7 +235,7 @@ export const numberOf = (lab: number, experiment: number): number => {
 
 /** Claves de cuando se completaba un nivel entero, para no perder ese avance. */
 const OLD_KEYS: Record<ActivityId, string> = {
-  materiales: 'illari.materiales', mezcla: 'illari.mezcla', precipitados: 'illari.precipitados', gases: 'illari.gases', acidos: 'illari.nivel1', calor: 'illari.calor', leyes: 'illari.leyes', soluciones: 'illari.soluciones', cinetica: 'illari.cinetica', titulacion: 'illari.titulacion', equilibrio: 'illari.equilibrio', electroquimica: 'illari.electroquimica', densidad: 'illari.densidad', masa: 'illari.masa', llama: 'illari.llama', separar: 'illari.separar', tipos: 'illari.tipos', precision: 'illari.precision', estados: 'illari.estados', mol: 'illari.mol',
+  materiales: 'illari.materiales', mezcla: 'illari.mezcla', precipitados: 'illari.precipitados', gases: 'illari.gases', acidos: 'illari.nivel1', calor: 'illari.calor', leyes: 'illari.leyes', soluciones: 'illari.soluciones', cinetica: 'illari.cinetica', titulacion: 'illari.titulacion', equilibrio: 'illari.equilibrio', electroquimica: 'illari.electroquimica', densidad: 'illari.densidad', masa: 'illari.masa', llama: 'illari.llama', separar: 'illari.separar', tipos: 'illari.tipos', precision: 'illari.precision', estados: 'illari.estados', mol: 'illari.mol', ambiente: 'illari.ambiente',
 };
 const key = (id: ActivityId, experiment: number) => `illari.hecho.${id}.${experiment + 1}`;
 

@@ -7,6 +7,7 @@ import { LiquidRun, SolidRun, STUFF } from '../src/density';
 import { BottleRun, gasOf, WoolRun } from '../src/mass';
 import { FlameRun, METALS, type PlaceId } from '../src/flame';
 import { boil, InkRun, INKS, MilkRun, StillRun } from '../src/still';
+import { BEDS, ColorRun, COPPER_RACK, CopperRun, LIQUID_IDS, type LiquidId, PIECES, PlasticRun, RAIN_RACK, RainRun, TURBID_RACK, TurbidRun } from '../src/env';
 import { CASES, CLIP_RACK, ClipRun, FORMULA_RACK, type FormulaItem, FormulaRun, MOLAR_RACK, MolarRun as MoleRun, MOLARS } from '../src/mole';
 import { CURVE_RACK, CurveRun, curve, IODINE_RACK, IodineRun, LENS_RACK, LensRun, MELT_RACK, MeltRun, PHASES, VACUUM_RACK, VacuumRun } from '../src/states';
 import { MARK_ML, type Spot as Seat, VESSELS, type VesselId, VOLUME_RACK, VolumeRun, WEIGH_RACK, WeighRun } from '../src/precision';
@@ -2403,6 +2404,115 @@ describe('el mol', () => {
     const left: Any[] = [new ClipRun(), new MoleRun(), new FormulaRun('hidrato'), new FormulaRun('oxido')];
     for (const r of left) r.finish();
     const done = [find('hidrato', 1), find('oxido', 1)];
+    done.forEach(close);
+    for (const r of [...done, ...left]) expect((await buildReport(r, 'Ana')).length).toBeGreaterThan(1000);
+  });
+});
+
+describe('química ambiental', () => {
+  type Any = TurbidRun | RainRun | ColorRun | PlasticRun | CopperRun;
+  const go = (r: Any, tool: string, until: () => boolean = () => false) => {
+    expect([tool, r.begin(tool as never), r.message]).toEqual([tool, true, r.message]);
+    for (let i = 0; i < 6000 && r.active && !until(); i++) r.tick(0.02, 0.02);
+    if (r.active) r.end();
+  };
+  const wait = (r: Any, seconds: number) => { for (let i = 0; i < seconds * 50; i++) r.tick(0.02, 0); };
+  const close = (r: Any) => {
+    for (const p of r.products) expect(r.store(p as never, p as never)).toBe(true);
+    if (r.mode === 'avanzado') r.calculate();
+    while (r.calculation) {
+      const { question, options } = r.calculation;
+      expect([question, options.length, new Set(options.map((o) => o.text)).size]).toEqual([question, 3, 3]);
+      r.answer(options.find((o) => o.correct)!);
+    }
+    expect(r.complete).toBe(true);
+  };
+  const refuses = (r: Any, tools: string[]) => { for (const t of tools) expect([t, r.begin(t as never), r.message.length > 5]).toEqual([t, false, true]); };
+  const turbid = () => {
+    const r = new TurbidRun();
+    refuses(r, TURBID_RACK.filter((t) => t !== 'alumbre').concat('vaso'));
+    go(r, 'alumbre');
+    refuses(r, ['vaso', 'alumbre']);
+    go(r, 'bagueta');
+    refuses(r, ['vaso']);
+    wait(r, 5);
+    expect(r.step).toBe(3);
+    go(r, 'vaso');
+    return r;
+  };
+  const rain = () => {
+    const r = new RainRun();
+    refuses(r, RAIN_RACK.filter((t) => t !== 'indicador'));
+    for (const t of ['indicador', 'azufre', 'fosforo']) go(r, t);
+    expect([r.step, r.burning]).toEqual([3, true]);
+    refuses(r, ['marmol', 'fosforo']);
+    wait(r, 6);
+    expect(r.pH).toBeLessThan(3.5);
+    go(r, 'marmol');
+    return r;
+  };
+  const color = () => {
+    const r = new ColorRun();
+    refuses(r, ['tenida', 'sal', 'papel', 'bagueta']);
+    for (const b of BEDS) go(r, b);
+    for (const b of [...BEDS].reverse()) { r.near = b; go(r, 'tenida'); if (!r.ready) refuses(r, ['tenida']); }
+    return r;
+  };
+  const plastics = (shake = true) => {
+    const r = new PlasticRun();
+    refuses(r, ['bagueta', 'papel', 'cuaderno']);
+    for (const l of LIQUID_IDS) {
+      r.near = l;
+      for (const p of PIECES) go(r, p);
+      if (shake) go(r, 'bagueta');
+    }
+    go(r, 'cuaderno');
+    return r;
+  };
+  const copper = (lime: number, mix = true) => {
+    const r = new CopperRun();
+    refuses(r, COPPER_RACK.filter((t) => t !== 'cal').concat('vaso'));
+    go(r, 'cal', () => r.lime >= lime);
+    go(r, 'bagueta', mix ? undefined : () => r.mixed > lime * 0.7);
+    go(r, 'vaso');
+    go(r, 'tira');
+    expect(r.ready).toBe(true);
+    return r;
+  };
+
+  it('el agua turbia se aclara, pero no es para beber', () => {
+    const r = turbid();
+    expect([r.store('agua', 'beber'), r.message.includes('microbios')]).toEqual([false, true]);
+    close(r);
+  });
+  it('el azufre quemado vuelve ácida el agua', () => close(rain()));
+  it('el carbón retiene el tinte y la arena no', () => close(color()));
+  it('cada plástico se reconoce por dónde flota', () => {
+    for (let n = 0; n < 20; n++) {
+      const r = plastics();
+      const pattern = Object.fromEntries(PIECES.map((p) => [r.plastic(p), LIQUID_IDS.map((l: LiquidId) => (r.seen[p][l] ? 1 : 0)).join('')]));
+      expect(pattern).toEqual({ pp: '111', pead: '011', ps: '001', pet: '000' });
+      close(r);
+      expect([r.hits, r.slips]).toEqual([4, []]);
+    }
+    const hasty = plastics(false);
+    expect([hasty.slips, PIECES.every((p) => hasty.seen[p].agua)]).toEqual([['burbujas'], true]);
+  });
+  it('la cal justa limpia el agua; poca o demasiada, no', () => {
+    for (let lime = 0.06; lime < 2; lime += 0.03) {
+      const r = copper(lime);
+      const good = r.mixed >= 1 && r.pH <= 9;
+      expect([lime, r.clean, r.slips]).toEqual([lime, good, good ? [] : r.mixed < 1 ? ['poca'] : ['exceso']]);
+      close(r);
+      expect([r.right, r.rightCalculations]).toEqual([true, 3]);
+    }
+    expect([1.05, 1.15, 1.22].map((l) => copper(l).clean)).toEqual([true, true, true]);
+    expect(copper(1.2, false).slips).toEqual(['grumos', 'poca']);
+  });
+  it('crean los reportes, completos y a medias', async () => {
+    const left: Any[] = [new TurbidRun(), new RainRun(), new ColorRun(), new PlasticRun(), new CopperRun()];
+    for (const r of left) r.finish();
+    const done: Any[] = [turbid(), rain(), color(), plastics(), copper(1.1)];
     done.forEach(close);
     for (const r of [...done, ...left]) expect((await buildReport(r, 'Ana')).length).toBeGreaterThan(1000);
   });

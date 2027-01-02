@@ -318,8 +318,10 @@ export abstract class WorkBench<P extends BenchPractice> extends Stage {
     const top = buildBench(COLUMN * 3, 1.6);
     top.position.set(0, -0.06, 0.3);
     this.bench.add(top);
+    // Con más de tres lugares, las placas se angostan para no encimarse.
+    const width = slots.length > 1 ? Math.min(PLATE.width, (slots[1].column - slots[0].column) * COLUMN - 0.07) : PLATE.width;
     for (const { name, column } of slots) {
-      const plate = buildPlate(name, PLATE.width, 0.32, 74);
+      const plate = buildPlate(name, width, 0.32, 74);
       plate.position.set(column * COLUMN, STORE_ROW - 0.17, PLATE.z);
       this.store.add(plate);
       this.slotPlates.push(plate);
@@ -502,7 +504,8 @@ export abstract class WorkBench<P extends BenchPractice> extends Stage {
     const over = this.overBench(held);
     if (held.product) {
       const p = this.toWorld(held.x, held.y, 0.05).sub(this.store.position);
-      const slot = this.slots.find(({ column }) => Math.abs(p.x - column * COLUMN) < COLUMN / 2);
+      const far = ({ column }: { column: number }) => Math.abs(p.x - column * COLUMN);
+      const slot = this.slots.filter((s) => far(s) < COLUMN / 2).sort((a, b) => far(a) - far(b))[0];
       if (slot && p.y > -0.1 && p.y < STORE_HEIGHT + 0.1) mix.store(this.carried(held.product)!, slot.id);
     } else if (held.tool) {
       const { id, placed } = held.tool;

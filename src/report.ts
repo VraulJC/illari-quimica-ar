@@ -9,6 +9,7 @@ import { ELECTROLYSIS_POLES, ELECTROLYSIS_SLIPS, ElectrolysisRun, electrolysisTo
 import { FLAME_SLIPS, flameName, FlameRun } from './flame';
 import { bakeName, BakeRun, trioName, TrioRun, TubeRun, tubeToolName, TYPE_SLIPS, typeName } from './types';
 import { ACIDS, type AcidId, CurveRun, curveName, IodineRun, iodineName, LensRun, lensName, MeltRun, meltName, type PlaceId, STATE_SLIPS, VACUUM_SLOTS, VacuumRun, vacuumName } from './states';
+import { colorName, ColorRun, COPPER_SLOTS, copperName, CopperRun, ENV_SLIPS, type PlasticId, PLASTICS, plasticName, PlasticRun, rainName, RainRun, turbidName, TurbidRun } from './env';
 import { CASES, ClipRun, clipName, type FormulaId, FormulaRun, formulaToolName, MolarRun as MoleRun, molarName as moleToolName, MOLE_SLIPS } from './mole';
 import { PRECISION_SLIPS, verdictName, volumeName, VolumeRun, volumeSlots, weighName, WeighRun } from './precision';
 import { INKS, inkName, InkRun, inkSlots, milkName, MilkRun, STILL_SLIPS, STILL_SLOTS, stillName, StillRun } from './still';
@@ -22,7 +23,7 @@ import { grams, inText, mmol, number, type Practice as Exercise, percent as port
 import { instrumentName, Precipitation, REAGENTS, SLIPS, type InstrumentId, type OutcomeId } from './precipitation';
 import { BAD, formatDate, formatDuration, GOOD, GREY, plural, Sheet, type Cell } from './sheet';
 
-type Practice = Sorting | Mixture | Precipitation | GasRun | HeatRun | MolarRun | GrahamRun | SolubilityRun | SolutionRun | KineticsRun | TitrationRun | HydrolysisRun | GalvanicRun | ElectrolysisRun | SolidRun | LiquidRun | BottleRun | WoolRun | FlameRun | InkRun | MilkRun | StillRun | TubeRun | TrioRun | BakeRun | WeighRun | VolumeRun | CurveRun | LensRun | IodineRun | MeltRun | VacuumRun | ClipRun | MoleRun | FormulaRun;
+type Practice = Sorting | Mixture | Precipitation | GasRun | HeatRun | MolarRun | GrahamRun | SolubilityRun | SolutionRun | KineticsRun | TitrationRun | HydrolysisRun | GalvanicRun | ElectrolysisRun | SolidRun | LiquidRun | BottleRun | WoolRun | FlameRun | InkRun | MilkRun | StillRun | TubeRun | TrioRun | BakeRun | WeighRun | VolumeRun | CurveRun | LensRun | IodineRun | MeltRun | VacuumRun | ClipRun | MoleRun | FormulaRun | TurbidRun | RainRun | ColorRun | PlasticRun | CopperRun;
 
 const BLANK = '______________________________';
 
@@ -452,6 +453,31 @@ const bakeReport = (run: BakeRun, ...rest: [string, Date, Uint8Array?]) => routi
   slips: run.slips.map((id) => TYPE_SLIPS[id].text),
 }, ...rest);
 
+const envReport = (run: TurbidRun | RainRun | ColorRun, ...rest: [string, Date, Uint8Array?]) => exerciseReport(run as RainRun, {
+  title: { turbia: 'Ambiente: agua turbia', lluvia: 'Ambiente: lluvia ácida', color: 'Ambiente: atrapar un color' }[run.item], questions: 2,
+  tool: (id) => (run instanceof TurbidRun ? turbidName(id as 'sal') : run instanceof ColorRun ? colorName(id as 'sal') : rainName(id as 'sal')),
+  product: (id) => (run as RainRun).productName(id as 'acida'),
+}, ...rest);
+const plasticReport = (run: PlasticRun, ...rest: [string, Date, Uint8Array?]) => routineReport(run, {
+  title: 'Ambiente: ¿qué plástico es?',
+  equation: 'Un sólido flota si es menos denso que el líquido',
+  figure: [`${run.hits} de 4`, 'piezas bien ubicadas'],
+  measured: run.step > 0,
+  slotName: (id) => PLASTICS[id as PlasticId].name,
+  measures: run.measures,
+  tool: (id) => plasticName(id).replaceAll('\u00a0', ' '),
+  slips: run.slips.map((id) => ENV_SLIPS[id].text),
+}, ...rest);
+const copperReport = (run: CopperRun, ...rest: [string, Date, Uint8Array?]) => routineReport(run, {
+  title: 'Ambiente: agua con cobre',
+  equation: run.chemistry.equation!,
+  figure: [run.final === null ? '-' : number(run.final, 1), 'mg/L de cobre al final'],
+  measured: run.final !== null,
+  slotName: (id) => COPPER_SLOTS.find((s) => s.id === id)!.name.replaceAll('\u00a0', ' '),
+  measures: run.measures,
+  tool: copperName,
+  slips: run.slips.map((id) => ENV_SLIPS[id].text),
+}, ...rest);
 const countReport = (run: ClipRun | MoleRun, ...rest: [string, Date, Uint8Array?]) => exerciseReport(run as ClipRun, {
   title: run instanceof ClipRun ? 'El mol: contar pesando' : 'El mol: un mol de cada cosa', questions: 2,
   tool: (id) => (run instanceof ClipRun ? clipName(id as 'diez') : moleToolName(id as 'agua')),
@@ -645,6 +671,9 @@ export function buildReport(practice: Practice, student: string, date = new Date
   if (practice instanceof MolarRun) return molarReport(practice, student, date, logo);
   if (practice instanceof GrahamRun) return grahamReport(practice, student, date, logo);
   if (practice instanceof FlameRun) return flameReport(practice, student, date, logo);
+  if (practice instanceof PlasticRun) return plasticReport(practice, student, date, logo);
+  if (practice instanceof CopperRun) return copperReport(practice, student, date, logo);
+  if (practice instanceof TurbidRun || practice instanceof RainRun || practice instanceof ColorRun) return envReport(practice, student, date, logo);
   if (practice instanceof FormulaRun) return formulaReport(practice, student, date, logo);
   if (practice instanceof ClipRun || practice instanceof MoleRun) return countReport(practice, student, date, logo);
   if (practice instanceof CurveRun || practice instanceof LensRun || practice instanceof IodineRun) return stateReport(practice, student, date, logo);
@@ -693,7 +722,7 @@ export function reportName(activity: string, student: string, mode: Mode, date: 
 
 export async function reportFile(practice: Practice, student: string, date = new Date()): Promise<File> {
   const bytes = await buildReport(practice, student, date, await loadLogo());
-  const name = reportName(practice instanceof Sorting ? 'materiales' : practice instanceof Mixture ? 'mezclas' : practice instanceof GasRun ? 'gases' : practice instanceof HeatRun ? 'termoquimica' : practice instanceof MolarRun ? 'volumen-molar' : practice instanceof GrahamRun ? 'graham' : practice instanceof FlameRun ? `llama-${practice.item}` : practice instanceof ClipRun || practice instanceof MoleRun || practice instanceof FormulaRun ? `mol-${practice.item}` : practice instanceof CurveRun || practice instanceof LensRun || practice instanceof IodineRun || practice instanceof MeltRun || practice instanceof VacuumRun ? `estados-${practice.item}` : practice instanceof WeighRun ? `precision-${practice.item}` : practice instanceof VolumeRun ? 'precision-volumen' : practice instanceof TubeRun ? `reaccion-${practice.item}` : practice instanceof TrioRun ? 'tipos-de-reaccion' : practice instanceof BakeRun ? 'descomposicion-masa' : practice instanceof InkRun ? 'cromatografia' : practice instanceof MilkRun ? 'leche' : practice instanceof StillRun ? 'destilacion' : practice instanceof BottleRun || practice instanceof WoolRun ? `masa-${practice.item}` : practice instanceof SolidRun || practice instanceof LiquidRun ? `densidad-${practice.item}` : practice instanceof GalvanicRun ? 'pila' : practice instanceof ElectrolysisRun ? `electrolisis${practice.mode === 'basico' ? `-${practice.item}` : ''}` : practice instanceof TitrationRun ? `titulacion-${practice.item}` : practice instanceof HydrolysisRun ? `equilibrio-${practice.item}` : practice instanceof KineticsRun ? `cinetica-${practice.item}` : practice instanceof SolubilityRun ? 'solubilidad' : practice instanceof SolutionRun ? (practice.item === 'dilucion' ? 'dilucion' : 'solucion-naoh') : 'precipitacion', student, practice.mode, date);
+  const name = reportName(practice instanceof Sorting ? 'materiales' : practice instanceof Mixture ? 'mezclas' : practice instanceof GasRun ? 'gases' : practice instanceof HeatRun ? 'termoquimica' : practice instanceof MolarRun ? 'volumen-molar' : practice instanceof GrahamRun ? 'graham' : practice instanceof FlameRun ? `llama-${practice.item}` : practice instanceof TurbidRun || practice instanceof RainRun || practice instanceof ColorRun || practice instanceof PlasticRun || practice instanceof CopperRun ? `ambiente-${practice.item}` : practice instanceof ClipRun || practice instanceof MoleRun || practice instanceof FormulaRun ? `mol-${practice.item}` : practice instanceof CurveRun || practice instanceof LensRun || practice instanceof IodineRun || practice instanceof MeltRun || practice instanceof VacuumRun ? `estados-${practice.item}` : practice instanceof WeighRun ? `precision-${practice.item}` : practice instanceof VolumeRun ? 'precision-volumen' : practice instanceof TubeRun ? `reaccion-${practice.item}` : practice instanceof TrioRun ? 'tipos-de-reaccion' : practice instanceof BakeRun ? 'descomposicion-masa' : practice instanceof InkRun ? 'cromatografia' : practice instanceof MilkRun ? 'leche' : practice instanceof StillRun ? 'destilacion' : practice instanceof BottleRun || practice instanceof WoolRun ? `masa-${practice.item}` : practice instanceof SolidRun || practice instanceof LiquidRun ? `densidad-${practice.item}` : practice instanceof GalvanicRun ? 'pila' : practice instanceof ElectrolysisRun ? `electrolisis${practice.mode === 'basico' ? `-${practice.item}` : ''}` : practice instanceof TitrationRun ? `titulacion-${practice.item}` : practice instanceof HydrolysisRun ? `equilibrio-${practice.item}` : practice instanceof KineticsRun ? `cinetica-${practice.item}` : practice instanceof SolubilityRun ? 'solubilidad' : practice instanceof SolutionRun ? (practice.item === 'dilucion' ? 'dilucion' : 'solucion-naoh') : 'precipitacion', student, practice.mode, date);
   return new File([bytes as Uint8Array<ArrayBuffer>], name, { type: 'application/pdf' });
 }
 

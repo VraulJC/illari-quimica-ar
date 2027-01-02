@@ -12,7 +12,7 @@ export const MOLE_SLIPS: Record<MoleSlipId, { short: string; text: string }> = {
 const HOLD = 'Mantenlo en su sitio hasta completar la barra.';
 const mol = (n: number) => `${number(n, 4)}\u00a0mol`;
 
-abstract class Counting<Tool extends string, Product extends string> extends Routine<Tool, Product> {
+export abstract class Counting<Tool extends string, Product extends string> extends Routine<Tool, Product> {
   protected work = 0;
   protected abstract next(): Tool;
   protected get notes(): string { return ''; }
