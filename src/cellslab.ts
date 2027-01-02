@@ -15,28 +15,53 @@ const DEVICE = { x: 1.4, w: 0.94, h: 0.96 };
 /** Dónde cuelgan las pinzas sin conectar. */
 const IDLE: Record<ClipId, THREE.Vector3> = { rojo: new THREE.Vector3(0.68, 0.72, Z + 0.3), negro: new THREE.Vector3(0.6, 0.24, Z + 0.3) };
 
-/** Voltímetro o fuente de poder, con pantalla; el origen está en su base. */
-class Device {
-  readonly object = new THREE.Group();
+/** Pantalla de un aparato, con un número grande. */
+export class Screen {
+  readonly mesh: THREE.Mesh;
   private readonly canvas = document.createElement('canvas');
   private readonly map: THREE.CanvasTexture;
   private text = '';
 
-  constructor(name: string) {
+  constructor(width: number, height: number) {
     this.canvas.width = 512;
-    this.canvas.height = 256;
+    this.canvas.height = Math.round((512 * height) / width);
     this.map = new THREE.CanvasTexture(this.canvas);
     this.map.colorSpace = THREE.SRGBColorSpace;
+    this.mesh = mesh(new THREE.PlaneGeometry(width, height), new THREE.MeshBasicMaterial({ map: this.map, toneMapped: false }));
+  }
+
+  show(text: string, on: boolean): void {
+    const key = `${text}${on}`;
+    if (key === this.text) return;
+    this.text = key;
+    const ctx = this.canvas.getContext('2d')!;
+    const { width, height } = this.canvas;
+    ctx.fillStyle = on ? '#d9f2d0' : '#8f9c8c';
+    ctx.fillRect(0, 0, width, height);
+    ctx.fillStyle = '#14161c';
+    ctx.font = `700 ${Math.min(142, height * 0.8)}px ${FONT}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, width / 2, height * 0.54, width - 32);
+    this.map.needsUpdate = true;
+  }
+}
+
+/** Voltímetro o fuente de poder, con pantalla; el origen está en su base. */
+class Device {
+  readonly object = new THREE.Group();
+  private readonly screen = new Screen(0.76, 0.38);
+
+  constructor(name: string) {
     const body = mesh(new THREE.BoxGeometry(DEVICE.w, DEVICE.h, 0.4), new THREE.MeshStandardMaterial({ color: 0xe3a43c, roughness: 0.5 }));
     body.position.y = DEVICE.h / 2;
     const face = mesh(new THREE.BoxGeometry(DEVICE.w - 0.1, DEVICE.h - 0.1, 0.02), new THREE.MeshStandardMaterial({ color: 0x23262e, roughness: 0.6 }));
     face.position.set(0, DEVICE.h / 2, 0.2);
-    const screen = mesh(new THREE.PlaneGeometry(0.76, 0.38), new THREE.MeshBasicMaterial({ map: this.map, toneMapped: false }));
-    screen.position.set(0, 0.66, 0.215);
+    this.screen.mesh.position.set(0, 0.66, 0.215);
     body.castShadow = true;
     const label = buildPlate(name, 0.76, 0.2, 90);
     label.position.set(0, 0.34, 0.22);
-    this.object.add(body, face, screen, label);
+    this.object.add(body, face, this.screen.mesh, label);
     for (const [x, color] of [[-0.24, CABLE.negro], [0.24, CABLE.rojo]]) {
       const ring = mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.05, 24).rotateX(Math.PI / 2), metal());
       const plug = mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.1, 24).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color, roughness: 0.5 }));
@@ -46,20 +71,7 @@ class Device {
     }
   }
 
-  show(text: string, on: boolean): void {
-    const key = `${text}${on}`;
-    if (key === this.text) return;
-    this.text = key;
-    const ctx = this.canvas.getContext('2d')!;
-    ctx.fillStyle = on ? '#d9f2d0' : '#8f9c8c';
-    ctx.fillRect(0, 0, 512, 256);
-    ctx.fillStyle = '#14161c';
-    ctx.font = `700 142px ${FONT}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(text, 256, 138, 480);
-    this.map.needsUpdate = true;
-  }
+  show(text: string, on: boolean): void { this.screen.show(text, on); }
 }
 
 /** Pinza cocodrilo: origen en la punta que muerde. */

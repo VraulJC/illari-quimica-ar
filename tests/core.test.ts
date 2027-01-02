@@ -3,6 +3,7 @@ import { classify, formatScientific, hydrogenConcentration, indicatorColorName, 
 import { GestureReader, videoToScreen, wrapAngle, type Point } from '../src/gestures';
 import { CHALLENGE, DROPS, hintText, Level1, MAX_HINTS, SUBSTANCES, TARGET_ML } from '../src/level1';
 import { ElectrolysisRun, GalvanicRun } from '../src/cells';
+import { LiquidRun, SolidRun, STUFF } from '../src/density';
 import { LABS, tables } from '../src/course';
 import { GRAHAM_RACK, GrahamRun, type GrahamToolId, TRAVEL_S } from '../src/graham';
 import { CAPACITY, MolarRun, type MolarToolId, REACT_S } from '../src/molar';
@@ -1569,6 +1570,107 @@ describe('electroquímica', () => {
     const done = [cell({ sand: false, swap: true, water: 50 }), split({ minutes: 2, mistake: true })];
     for (const r of done) close(r);
     const left = (['basico', 'avanzado'] as const).flatMap((mode) => [new GalvanicRun(mode), new ElectrolysisRun(mode === 'basico' ? 'anodo' : 'electrolisis', mode)]);
+    for (const r of left) r.finish();
+    for (const r of [...done, ...left]) expect((await buildReport(r, 'Ana')).length).toBeGreaterThan(1000);
+  });
+});
+
+describe('densidad', () => {
+  const go = (r: SolidRun | LiquidRun, tool: string, stop = () => false) => {
+    expect([tool, r.begin(tool as never), r.message]).toEqual([tool, true, r.message]);
+    for (let i = 0; i < 3000 && r.active && !stop(); i++) r.tick(0.01);
+    r.end();
+  };
+  const at = (r: SolidRun, piece: string, station: 'balanza' | 'regla' | 'probeta') => { r.station = station; go(r, piece); };
+  const close = (r: SolidRun | LiquidRun) => {
+    for (const p of r.products) expect(r.store(p as never, p as never)).toBe(true);
+    if (r.mode === 'avanzado') r.calculate();
+    while (r.calculation) {
+      expect([r.calculation.options.length, new Set(r.calculation.options.map((o) => o.text)).size]).toEqual([3, 3]);
+      r.answer(r.calculation.options.find((o) => o.correct)!);
+    }
+  };
+  const solids = ({ zero = true, dry = true, ruler = true } = {}) => {
+    const r = new SolidRun('solidos', 'avanzado');
+    if (zero) go(r, 'balanza');
+    go(r, 'agua', () => r.water >= 40);
+    at(r, 'p0', 'balanza');
+    at(r, 'p0', ruler ? 'regla' : 'probeta');
+    at(r, 'p1', 'balanza');
+    at(r, 'p1', 'probeta');
+    at(r, 'p2', 'probeta');
+    if (dry) go(r, 'papel');
+    at(r, 'p2', 'balanza');
+    return r;
+  };
+  const liquids = ({ zero = true, dry = true, full = true } = {}) => {
+    const r = new LiquidRun('avanzado');
+    if (zero) go(r, 'balanza');
+    expect(r.begin('agua')).toBe(false);
+    for (const t of ['a', 'b']) go(r, t);
+    r.near = 'a'; go(r, 'agua');
+    r.near = 'b'; go(r, 'muestra', () => !full && r.flasks.b.volume > 18);
+    if (dry) go(r, 'papel');
+    for (const t of ['b', 'a']) go(r, t);
+    return r;
+  };
+
+  it('en básico cada sólido se reconoce por su densidad', () => {
+    for (let n = 0; n < 15; n++) {
+      const stone = new SolidRun('piedra');
+      stone.station = 'probeta';
+      expect(stone.begin('p0')).toBe(false);
+      at(stone, 'p0', 'balanza');
+      go(stone, 'agua');
+      at(stone, 'p0', 'probeta');
+      expect([stone.ready, stone.step, Math.abs(stone.result! / stone.expected - 1) < 0.01]).toEqual([true, 3, true]);
+      close(stone);
+      const balls = new SolidRun('esferas');
+      for (const s of ['balanza', 'regla'] as const) for (const p of ['p1', 'p0']) at(balls, p, s);
+      expect([balls.ready, balls.step, balls.store('vidrio', 'acero')]).toEqual([true, 4, false]);
+      close(balls);
+      expect([stone.complete, balls.complete]).toEqual([true, true]);
+    }
+  });
+  it('en avanzado las medidas bien hechas dan la densidad, por regla o por agua', () => {
+    for (let n = 0; n < 30; n++) for (const ruler of [true, false]) {
+      const r = solids({ ruler });
+      expect([r.slips, r.ready]).toEqual([[], true]);
+      r.pieces.forEach((p, i) => expect(Math.abs(r.densityOf(i)! / STUFF[p.stuff].density - 1)).toBeLessThan(0.06));
+      close(r);
+      expect([r.complete, r.rightCalculations]).toEqual([true, 3]);
+    }
+    expect(solids({ zero: false }).slips).toEqual(['cero']);
+    expect(solids({ dry: false }).slips).toEqual(['mojado']);
+  });
+  it('una piedra no se mide con la regla ni sin agua que la cubra', () => {
+    const r = new SolidRun('solidos', 'avanzado');
+    r.station = 'regla';
+    expect(r.begin('p1')).toBe(false);
+    r.station = 'probeta';
+    expect(r.begin('p1')).toBe(false);
+    expect(r.begin('papel')).toBe(false);
+  });
+  it('el picnómetro distingue los líquidos', () => {
+    const basic = new LiquidRun();
+    expect(basic.begin('a')).toBe(false);
+    basic.near = 'b'; go(basic, 'agua'); go(basic, 'b');
+    basic.near = 'a'; go(basic, 'muestra'); go(basic, 'a');
+    expect([basic.ready, basic.step, basic.kind('a')]).toEqual([true, 4, 'menos']);
+    close(basic);
+    expect(basic.complete).toBe(true);
+    for (let n = 0; n < 30; n++) {
+      const r = liquids();
+      expect([r.slips, Math.abs(r.result! - r.expected) < 0.005, new Set(r.products).size]).toEqual([[], true, 2]);
+      close(r);
+      expect([r.complete, r.rightCalculations]).toEqual([true, 3]);
+    }
+    expect([liquids({ zero: false }).slips, liquids({ dry: false }).slips, liquids({ full: false }).slips]).toEqual([['cero'], ['mojado'], ['lleno']]);
+  });
+  it('crean los reportes, completos y a medias', async () => {
+    const done = [solids({ zero: false, dry: false }), liquids({ full: false })];
+    for (const r of done) close(r);
+    const left = [new SolidRun('piedra'), new SolidRun('esferas'), new SolidRun('solidos', 'avanzado'), new LiquidRun(), new LiquidRun('avanzado')];
     for (const r of left) r.finish();
     for (const r of [...done, ...left]) expect((await buildReport(r, 'Ana')).length).toBeGreaterThan(1000);
   });

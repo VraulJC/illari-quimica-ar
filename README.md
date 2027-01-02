@@ -29,6 +29,7 @@ En básico se ven los experimentos cortos, con pistas; en avanzado, la práctica
 10. **Titulación**: listo. Se neutraliza HCl o vinagre con NaOH desde una bureta con llave, hasta el primer rosa de la fenolftaleína. En avanzado se calcula la concentración del HCl o el % m/V del vinagre; no enjuagar la bureta, pasarse del rosa o aforar mal altera el resultado.
 11. **Equilibrio ácido-base**: listo. Se mide con un pHmetro el pH de tres sales, y se prepara acetato de sodio para calcular su constante de hidrólisis. Un pHmetro sucio, mojado o retirado antes de tiempo desvía la lectura.
 12. **Celdas electroquímicas**: listo. Se arma la pila de zinc y cobre y se compara su voltaje con la ecuación de Nernst; y se hace la electrólisis del KI en un tubo en U, con las pruebas de fenolftaleína y cloroformo. En avanzado, no lijar las barras, cruzar los cables o apagar la fuente muy pronto altera el resultado.
+13. **Densidad**: listo. Se pesa y se mide el volumen de esferas (con la regla) y piedras (por el agua que desplazan) para saber de qué material son; y se comparan líquidos con dos picnómetros. En avanzado, no poner la balanza en cero, pesar algo mojado o no llenar el picnómetro altera el resultado.
 
 ## Cómo enseña
 

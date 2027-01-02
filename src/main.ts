@@ -23,6 +23,8 @@ import { type KineticsId, KineticsRun } from './kinetics';
 import { talkKinetics } from './kinetics-talk';
 import { type ElectrolysisId, ElectrolysisRun, GalvanicRun } from './cells';
 import { talkElectrolysis, talkGalvanic } from './cells-talk';
+import { LiquidRun, type SolidId, SolidRun } from './density';
+import { talkLiquid, talkSolid } from './density-talk';
 import { type HydrolysisId, HydrolysisRun } from './hydrolysis';
 import { type TitrationId, TitrationRun } from './titration';
 import { talkHydrolysis, talkTitration } from './titration-talk';
@@ -270,6 +272,7 @@ const newBenches = () => {
     leyes: item === 'graham' ? new GrahamRun(mode) : new MolarRun(mode),
     soluciones: item === 'dilucion' || item === 'naoh' ? new SolutionRun(item, mode) : new SolubilityRun(mode),
     cinetica: new KineticsRun(activity === 'cinetica' ? item as KineticsId : 'concentracion', mode),
+    densidad: activity === 'densidad' && item !== 'liquidos' ? new SolidRun(item as SolidId, mode) : new LiquidRun(mode),
     electroquimica: activity === 'electroquimica' && item !== 'pila' ? new ElectrolysisRun(item as ElectrolysisId, mode) : new GalvanicRun(mode),
     titulacion: new TitrationRun(activity === 'titulacion' ? item as TitrationId : 'hcl', mode),
     equilibrio: new HydrolysisRun(activity === 'equilibrio' ? item as HydrolysisId : 'sales', mode),
@@ -289,7 +292,7 @@ function restart(): void {
 }
 
 let renderer: WebGLRenderer | null = null;
-const stages: Partial<Record<ActivityId | 'graham' | `soluciones-${string}` | `cinetica-${string}` | `titulacion-${string}` | `equilibrio-${string}` | `electroquimica-${string}`, Stage>> = {};
+const stages: Partial<Record<ActivityId | 'graham' | `soluciones-${string}` | `cinetica-${string}` | `titulacion-${string}` | `equilibrio-${string}` | `electroquimica-${string}` | `densidad-${string}`, Stage>> = {};
 /** Escena en uso. */
 let lab: Stage | null = null;
 let tracker: HandTracker | null = null;
@@ -375,6 +378,12 @@ async function loadStage(id: ActivityId): Promise<Stage> {
     const { KineticsLab, kineticsKey } = await import('./kineticslab');
     const { item, count } = benches.cinetica;
     return (stages[kineticsKey(item, count)] ??= new KineticsLab(renderer, () => benches.cinetica));
+  }
+  if (id === 'densidad') {
+    const { LiquidLab, SolidLab } = await import('./densitylab');
+    const { densidad: run } = benches;
+    return (stages[`densidad-${run.item}-${run.mode}`] ??= run.item === 'liquidos'
+      ? new LiquidLab(renderer, () => benches.densidad as LiquidRun) : new SolidLab(renderer, () => benches.densidad as SolidRun));
   }
   if (id === 'electroquimica') {
     const { ElectrolysisLab, GalvanicLab } = await import('./cellslab');
@@ -514,7 +523,7 @@ function progress(): string {
   const bench = onBench();
   if (bench) {
     const { phase, active, enough, used, wrong, stored, misstored, message, refused } = bench;
-    return [phase, active, enough, used.length, wrong.length, [...stored], misstored.length, message, refused, 'ready' in bench && bench.ready, 'near' in bench && [bench.near, bench.pink > 0], 'volume' in bench && [45, 90].filter((v) => Number(bench.volume) >= v).length].join(' ');
+    return [phase, active, enough, used.length, wrong.length, [...stored], misstored.length, message, refused, 'ready' in bench && bench.ready, 'near' in bench && [bench.near, 'pink' in bench && bench.pink > 0], 'volume' in bench && [45, 90].filter((v) => Number(bench.volume) >= v).length].join(' ');
   }
   return activity === 'acidos' ? `${level.phase} ${level.current?.id}` : `${sorting.phase} ${sorting.round} ${[...sorting.placed]} ${sorting.totalMisses}`;
 }
@@ -739,6 +748,7 @@ function talk(): Talk {
   if (activity === 'calor') return talkHeat(benches.calor, context);
   if (activity === 'leyes') return talkLaw(benches.leyes, context);
   if (activity === 'cinetica') return talkKinetics(benches.cinetica, context);
+  if (activity === 'densidad') return benches.densidad instanceof SolidRun ? talkSolid(benches.densidad, context) : talkLiquid(benches.densidad, context);
   if (activity === 'electroquimica') return benches.electroquimica instanceof GalvanicRun ? talkGalvanic(benches.electroquimica, context) : talkElectrolysis(benches.electroquimica, context);
   if (activity === 'titulacion') return talkTitration(benches.titulacion, context);
   if (activity === 'equilibrio') return talkHydrolysis(benches.equilibrio, context);

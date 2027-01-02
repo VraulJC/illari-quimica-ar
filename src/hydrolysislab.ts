@@ -42,7 +42,7 @@ function buildPen(): THREE.Group {
 }
 
 /** Rollo de papel absorbente, con el origen en su centro. */
-function buildPaper(): THREE.Group {
+export function buildPaper(): THREE.Group {
   const white = new THREE.MeshStandardMaterial({ color: 0xfbfbf7, roughness: 1 });
   const roll = mesh(new THREE.CylinderGeometry(0.27, 0.27, 0.66, 40), white);
   const hole = mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.67, 24), new THREE.MeshStandardMaterial({ color: 0xb98d5a, roughness: 0.9 }));
