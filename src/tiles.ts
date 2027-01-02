@@ -204,6 +204,12 @@ function tunnel(p: Painter, x: number, y: number): void {
   p.rect(x - 2, y - 14, 4, 6, '#fff').rect(x + 30, y - 14, 4, 6, '#fff').rect(x + 18, y - 14, 3, 6, '#ffffff');
 }
 
+/** Fiola, con su marca y su tapón. */
+function volumetric(p: Painter, x: number, y: number, color: string): void {
+  p.rect(x + 3, y - 17, 3, 2, '#3f7fd0').rect(x + 3, y - 15, 3, 8, GLASS).rect(x + 3, y - 11, 3, 4, color).rect(x + 2, y - 8, 5, 2, color).rect(x, y - 6, 9, 5, color).rect(x + 1, y - 1, 7, 1, color)
+    .rect(x + 1, y - 5, 1, 3, '#fff').rect(x + 2, y - 12, 5, 1, '#fff');
+}
+
 /** Lo que hay sobre la mesa de cada experimento, por laboratorio. */
 const ON_TABLE: Record<string, (p: Painter, x: number, y: number) => void> = {
   '00': (p, x, y) => { flask(p, x + 3, y, '#cfe4ee'); beaker(p, x + 17, y, '#cfe4ee'); tubes(p, x + 30, y, ['#cfe4ee', '#cfe4ee']); flask(p, x + 45, y, '#cfe4ee'); },
@@ -231,6 +237,12 @@ const ON_TABLE: Record<string, (p: Painter, x: number, y: number) => void> = {
   '61': (p, x, y) => { tunnel(p, x + 6, y); flask(p, x + 46, y, '#dbe9ee'); },
   '62': (p, x, y) => { flask(p, x + 3, y, '#dbe9ee'); buret(p, x + 20, y); flask(p, x + 36, y, '#cfe4ee'); dish(p, x + 48, y, '#c3c8cf'); },
   '63': (p, x, y) => { flask(p, x + 2, y, '#dbe9ee'); tunnel(p, x + 20, y); },
+  '70': (p, x, y) => { tubes(p, x + 8, y, ['#e9f2f6', '#8cc3e6']); dish(p, x + 24, y, '#fff'); flask(p, x + 44, y, '#dbe9ee'); },
+  '71': (p, x, y) => { volumetric(p, x + 8, y, '#cfe4ee'); beaker(p, x + 24, y, '#dfe6a8'); flask(p, x + 44, y, '#dbe9ee'); },
+  '72': (p, x, y) => { volumetric(p, x + 8, y, '#cfe4ee'); dish(p, x + 22, y, '#fff'); beaker(p, x + 42, y, '#cfe4ee'); },
+  '73': (p, x, y) => { tubes(p, x + 3, y, ['#e9f2f6', '#8cc3e6']); tubes(p, x + 19, y, ['#8cc3e6', '#e9f2f6']); dish(p, x + 38, y, '#fff'); },
+  '74': (p, x, y) => { beaker(p, x + 4, y, '#dfe6a8'); volumetric(p, x + 18, y, '#cfe4ee'); volumetric(p, x + 30, y, '#cfe4ee'); flask(p, x + 46, y, '#dbe9ee'); },
+  '75': (p, x, y) => { dish(p, x + 2, y, '#fff'); volumetric(p, x + 20, y, '#cfe4ee'); volumetric(p, x + 32, y, '#cfe4ee'); beaker(p, x + 48, y, '#cfe4ee'); },
 };
 /** De dónde salen burbujas en cada mesa: posición y color. */
 export const BUBBLES: Record<string, [number, string]> = {

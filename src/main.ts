@@ -19,6 +19,9 @@ import { type HeatId, HeatRun } from './heat';
 import { talkHeat } from './heat-talk';
 import { GrahamRun } from './graham';
 import { talkLaw } from './law-talk';
+import { SolubilityRun } from './solubility';
+import { type SolutionId, SolutionRun } from './solution';
+import { talkSolubility, talkSolution } from './solution-talk';
 import { MolarRun } from './molar';
 import { type ExerciseId, Mixture } from './mixture';
 import { talkMixture } from './mixture-talk';
@@ -258,6 +261,7 @@ const newBenches = () => {
     gases: new GasRun(activity === 'gases' ? item as GasId : null),
     calor: new HeatRun(activity === 'calor' ? item as HeatId : undefined, mode),
     leyes: item === 'graham' ? new GrahamRun(mode) : new MolarRun(mode),
+    soluciones: item === 'dilucion' || item === 'naoh' ? new SolutionRun(item, mode) : new SolubilityRun(mode),
   };
 };
 let benches = newBenches();
@@ -274,7 +278,7 @@ function restart(): void {
 }
 
 let renderer: WebGLRenderer | null = null;
-const stages: Partial<Record<ActivityId | 'graham', Stage>> = {};
+const stages: Partial<Record<ActivityId | 'graham' | `soluciones-${string}`, Stage>> = {};
 /** Escena en uso. */
 let lab: Stage | null = null;
 let tracker: HandTracker | null = null;
@@ -345,6 +349,16 @@ async function loadStage(id: ActivityId): Promise<Stage> {
   if (id === 'leyes') {
     const { MolarLab } = await import('./molarlab');
     return (stages[id] ??= new MolarLab(renderer, () => benches.leyes as MolarRun));
+  }
+  if (id === 'soluciones') {
+    // Cada mesa tiene su propio estante de productos.
+    const item = table().item as SolutionId | 'solubilidad';
+    if (item === 'solubilidad') {
+      const { SolubilityLab } = await import('./solubilitylab');
+      return (stages[`soluciones-${item}-${mode}`] ??= new SolubilityLab(renderer, () => benches.soluciones as SolubilityRun));
+    }
+    const { SolutionLab } = await import('./solutionlab');
+    return (stages[`soluciones-${item}`] ??= new SolutionLab(renderer, () => benches.soluciones as SolutionRun));
   }
   const { Storeroom } = await import('./storeroom');
   return (stages[id] ??= new Storeroom(renderer, () => sorting));
@@ -693,6 +707,7 @@ function talk(): Talk {
   if (activity === 'gases') return talkGas(benches.gases, context);
   if (activity === 'calor') return talkHeat(benches.calor, context);
   if (activity === 'leyes') return talkLaw(benches.leyes, context);
+  if (activity === 'soluciones') return benches.soluciones instanceof SolutionRun ? talkSolution(benches.soluciones, context) : talkSolubility(benches.soluciones, context);
   if (activity === 'materiales') return talkSorting();
   const { current, phase } = level;
   const count = level.tested.length;

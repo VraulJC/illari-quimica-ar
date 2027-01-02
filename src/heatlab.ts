@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { Bubbles, buildFlame, buildSolid, buildStand, buildTube, buildWatchGlass, CLEAR, type Fill, grains, type Pose, type Solid, type Tool, WATERY, WorkBench, Z } from './bench';
+import { Bubbles, buildFlame, buildSolid, buildStand, buildThermometer, buildTube, buildWatchGlass, CLEAR, type Fill, grains, type Pose, ROD, type Solid, type Tool, WATERY, WorkBench, Z } from './bench';
 import { buildEquipment } from './equipment';
-import { Beaker, Bottle, glassShell, mesh, paint, v2 } from './glassware';
+import { Beaker, Bottle, mesh, v2 } from './glassware';
 import { degrees, FLOWS, heatPlate, heatRack, type HeatRun, type HeatToolId, isReagent, type ReagentId, REAGENTS } from './heat';
 
 // Medidas sobre la mesa, desde su superficie.
@@ -13,7 +13,6 @@ const TUBE = { y: 0.84, height: 1, radius: 0.22 };
 const BURNER = 0.7;
 const LID_SPARE = new THREE.Vector3(1.4, 0.06, 0.85);
 const DISH = new THREE.Vector3(-0.2, 0, 0.85);
-const ROD = 1.3;
 /** Altura del líquido con 100 mL. */
 const FULL = 0.86;
 /** Segundos en disolverse sola, en básico. */
@@ -43,26 +42,6 @@ function buildCup(): THREE.Group {
   }
   for (const part of object.children) part.castShadow = true;
   return object;
-}
-
-function buildThermometer(): { object: THREE.Group; column: THREE.Mesh } {
-  const object = new THREE.Group();
-  const red = new THREE.MeshStandardMaterial({ color: 0xc8281e, roughness: 0.4 });
-  const scale = paint(64, 1024, (ctx) => {
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, 64, 1024);
-    ctx.fillStyle = '#14225a';
-    for (let i = 0; i <= 50; i++) ctx.fillRect(0, 20 + i * 19.6, i % 5 ? 16 : 28, 5);
-  });
-  const back = mesh(new THREE.BoxGeometry(0.1, ROD - 0.24, 0.01), new THREE.MeshStandardMaterial({ map: scale, roughness: 0.8 }), 3);
-  back.position.set(0, 0.08, -0.01);
-  const bulb = mesh(new THREE.SphereGeometry(0.06, 20, 16), red, 4);
-  bulb.position.y = -ROD / 2 + 0.07;
-  const column = mesh(new THREE.CylinderGeometry(0.02, 0.02, 1, 12).translate(0, 0.5, 0), red, 4);
-  column.position.set(0, -ROD / 2 + 0.07, 0.015);
-  const wall = glassShell(new THREE.CapsuleGeometry(0.075, ROD - 0.15, 10, 28));
-  object.add(back, bulb, column, ...wall);
-  return { object, column };
 }
 
 export class HeatLab extends WorkBench<HeatRun> {

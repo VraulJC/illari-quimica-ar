@@ -4,11 +4,13 @@ import { GAS_SLIPS, GasRun, gasToolName } from './gas';
 import { degrees, HEAT_SLIPS, type HeatToolId, FLOWS, HeatRun, heatToolName, REAGENTS as HEAT_REAGENTS } from './heat';
 import { GRAHAM_SLIPS, GrahamRun, grahamToolName } from './graham';
 import { MOLAR_SLIPS, MolarRun, molarToolName } from './molar';
+import { SOLUBILITY_SLIPS, SolubilityRun, solubilityToolName, turnSlots } from './solubility';
+import { PLACES, SOLUTION_SLIPS, SolutionRun, solutionToolName } from './solution';
 import { grams, inText, mmol, number, type Practice as Exercise, percent as portion, type Routine, summary } from './practice';
 import { instrumentName, Precipitation, REAGENTS, SLIPS, type InstrumentId, type OutcomeId } from './precipitation';
 import { BAD, formatDate, formatDuration, GOOD, GREY, plural, Sheet, type Cell } from './sheet';
 
-type Practice = Sorting | Mixture | Precipitation | GasRun | HeatRun | MolarRun | GrahamRun;
+type Practice = Sorting | Mixture | Precipitation | GasRun | HeatRun | MolarRun | GrahamRun | SolubilityRun | SolutionRun;
 
 const BLANK = '______________________________';
 
@@ -285,6 +287,32 @@ const grahamReport = (run: GrahamRun, ...rest: [string, Date, Uint8Array?]) => (
   slips: run.slips.map((id) => GRAHAM_SLIPS[id].text),
 }, ...rest));
 
+const solubilityReport = (run: SolubilityRun, ...rest: [string, Date, Uint8Array?]) => (run.mode === 'basico' ? exerciseReport(run, {
+  title: 'Solubilidad: cristales al enfriar', questions: 2, tool: (id) => solubilityToolName(id as 'agua'), product: (id) => run.productName(id as 'primero'),
+}, ...rest) : routineReport(run, {
+  title: 'Curva de solubilidad del KNO₃',
+  equation: 'KNO₃(s) → K⁺ + NO₃⁻',
+  figure: [run.result === null ? 'Sin medir' : run.show(run.result), 'diferencia con la curva'],
+  measured: run.result !== null,
+  slotName: (id) => turnSlots('avanzado').find((t) => t.id === id)!.name,
+  measures: run.measures,
+  tool: solubilityToolName,
+  slips: run.slips.map((id) => SOLUBILITY_SLIPS[id].text),
+}, ...rest));
+
+const solutionReport = (run: SolutionRun, ...rest: [string, Date, Uint8Array?]) => (run.mode === 'basico' ? exerciseReport(run, {
+  title: run.item === 'dilucion' ? 'Soluciones: diluye un ácido' : 'Soluciones: de sólido a solución', questions: 2, tool: (id) => solutionToolName(id as 'agua'), product: (id) => run.productName(id as 'diluida'),
+}, ...rest) : routineReport(run, {
+  title: `Preparación de ${run.formula} ${run.goal}`,
+  equation: run.item === 'dilucion' ? 'C₁ × V₁ = C₂ × V₂' : 'masa = M × V × masa molar',
+  figure: [run.result === null ? 'Sin preparar' : run.show(run.result), 'molaridad obtenida'],
+  measured: run.result !== null,
+  slotName: (id) => PLACES[run.item].find((t) => t.id === id)!.name,
+  measures: run.measures,
+  tool: solutionToolName,
+  slips: run.slips.map((id) => SOLUTION_SLIPS[id].text),
+}, ...rest));
+
 /** Dónde quedó cada producto. */
 function productsTable(sheet: Sheet, products: { id: string; name: string; slot?: string }[], nameOf: (slot: string) => string): void {
   sheet.heading('Estante de productos');
@@ -343,6 +371,8 @@ export function buildReport(practice: Practice, student: string, date = new Date
   if (practice instanceof GasRun) return practice.reaction ? gasExercise(practice, student, date, logo) : gasReport(practice, student, date, logo);
   if (practice instanceof MolarRun) return molarReport(practice, student, date, logo);
   if (practice instanceof GrahamRun) return grahamReport(practice, student, date, logo);
+  if (practice instanceof SolubilityRun) return solubilityReport(practice, student, date, logo);
+  if (practice instanceof SolutionRun) return solutionReport(practice, student, date, logo);
   if (practice instanceof HeatRun) return (practice.mode === 'basico' ? heatExercise : heatReport)(practice, student, date, logo);
   if (practice instanceof Precipitation) return (practice.mode === 'basico' ? precipitationExercise : precipitationReport)(practice, student, date, logo);
   return (practice.exercise ? mixtureExercise : mixtureReport)(practice, student, date, logo);
@@ -367,7 +397,7 @@ export function reportName(activity: string, student: string, mode: Mode, date: 
 
 export async function reportFile(practice: Practice, student: string, date = new Date()): Promise<File> {
   const bytes = await buildReport(practice, student, date, await loadLogo());
-  const name = reportName(practice instanceof Sorting ? 'materiales' : practice instanceof Mixture ? 'mezclas' : practice instanceof GasRun ? 'gases' : practice instanceof HeatRun ? 'termoquimica' : practice instanceof MolarRun ? 'volumen-molar' : practice instanceof GrahamRun ? 'graham' : 'precipitacion', student, practice.mode, date);
+  const name = reportName(practice instanceof Sorting ? 'materiales' : practice instanceof Mixture ? 'mezclas' : practice instanceof GasRun ? 'gases' : practice instanceof HeatRun ? 'termoquimica' : practice instanceof MolarRun ? 'volumen-molar' : practice instanceof GrahamRun ? 'graham' : practice instanceof SolubilityRun ? 'solubilidad' : practice instanceof SolutionRun ? (practice.item === 'dilucion' ? 'dilucion' : 'solucion-naoh') : 'precipitacion', student, practice.mode, date);
   return new File([bytes as Uint8Array<ArrayBuffer>], name, { type: 'application/pdf' });
 }
 

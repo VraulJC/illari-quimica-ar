@@ -5,6 +5,8 @@ import { CHALLENGE, DROPS, hintText, Level1, MAX_HINTS, SUBSTANCES, TARGET_ML } 
 import { LABS, tables } from '../src/course';
 import { GRAHAM_RACK, GrahamRun, type GrahamToolId, TRAVEL_S } from '../src/graham';
 import { CAPACITY, MolarRun, type MolarToolId, REACT_S } from '../src/molar';
+import { saturation, solubility, SolubilityRun, type SolubilityToolId } from '../src/solubility';
+import { type SolutionId, SolutionRun, type SolutionToolId } from '../src/solution';
 import { HEATS, type HeatId, HeatRun, heatRack, type HeatToolId } from '../src/heat';
 import { type Direction, type Spot, World } from '../src/world';
 import { COOL_S, GASES, GasRun, type GasToolId } from '../src/gas';
@@ -861,6 +863,175 @@ describe('propiedades de los gases', () => {
     const left = [new MolarRun(), new MolarRun('avanzado'), new GrahamRun(), new GrahamRun('avanzado')];
     for (const r of left) r.finish();
     for (const r of [m, g, ...left]) expect((await buildReport(r, 'Ana')).length).toBeGreaterThan(1000);
+  });
+});
+
+describe('solubilidad y soluciones', () => {
+  /** Usa algo hasta que se completa, o hasta que se cumple `stop`. */
+  const use = (r: SolubilityRun | SolutionRun, tool: SolubilityToolId | SolutionToolId, stop = () => false) => {
+    const run = r as SolutionRun;
+    expect([tool, run.begin(tool as 'agua'), run.message]).toEqual([tool, true, run.message]);
+    for (let i = 0; i < 9000 && run.active && !run.enough && !stop(); i++) run.tick(0.01, 0.02);
+    run.end();
+  };
+  const wait = (r: SolubilityRun, until: () => boolean) => { for (let i = 0; i < 9000 && !until(); i++) r.tick(0.01); };
+  const close = (r: SolubilityRun | SolutionRun, correct = true) => {
+    for (const id of r.products) expect(r.store(id as never, id as never)).toBe(true);
+    r.calculate();
+    while (r.calculation) r.answer(r.calculation.options.find((o) => o.correct === correct)!);
+  };
+  const dose = (r: SolubilityRun, masses: number[]) => masses.forEach((m, i) => { r.probe = i; use(r, 'nitrato', () => r.masses[i] >= m); });
+  const curve = (masses: number[], random = Math.random) => {
+    const r = new SolubilityRun('avanzado', random);
+    dose(r, masses);
+    use(r, 'agua');
+    use(r, 'mechero');
+    for (const i of r.order) { r.probe = i; use(r, 'termometro'); }
+    return r;
+  };
+  const solution = (item: SolutionId, { amount = 1, volume = 99.9, first = true, stir = true, random = Math.random } = {}) => {
+    const r = new SolutionRun(item, 'avanzado', random);
+    if (item === 'dilucion') {
+      if (first) use(r, 'agua', () => r.volume >= 30);
+      use(r, 'pipeta', () => r.aliquot >= r.needed * amount);
+      use(r, 'pipeta');
+    } else {
+      use(r, 'soda', () => r.soda >= r.needed * amount - 0.001);
+      use(r, 'agua', () => r.cupWater >= 30);
+      if (stir) use(r, 'bagueta');
+      use(r, 'vaso');
+      r.probe = 'fiola';
+    }
+    use(r, 'agua', () => r.volume >= volume);
+    use(r, 'tapon');
+    return r;
+  };
+
+  it('la curva va y vuelve', () => {
+    for (let t = 1; t < 100; t += 7) expect(saturation(solubility(t))).toBeCloseTo(t, 6);
+    expect(solubility(60)).toBe(110);
+  });
+  it('en básico se completan con las pistas', () => {
+    for (const masses of [[2, 1], [1, 2], [2.2, 2.2], [0.8, 0.8], [1.5, 1.5]]) {
+      const r = new SolubilityRun();
+      r.probe = 0;
+      use(r, 'nitrato', () => r.masses[0] >= masses[0]);
+      r.probe = 1;
+      use(r, 'nitrato', () => r.masses[1] >= masses[1]);
+      if (r.unfinished) use(r, 'nitrato', () => !r.unfinished);
+      expect(Math.abs(r.masses[0] - r.masses[1])).toBeGreaterThan(0.38);
+      use(r, 'agua');
+      use(r, 'mechero');
+      // Aunque se tarde, el baño espera en cada tubo.
+      for (let i = 0; i < 6000; i++) r.tick(0.01);
+      for (const i of r.order) { r.probe = i; use(r, 'termometro'); }
+      expect([r.step, r.wrong.length, r.read[r.order[0]]! > r.read[r.order[1]]!]).toEqual([6, 0, true]);
+      close(r);
+      expect([r.complete, r.rightCalculations]).toEqual([true, 2]);
+    }
+    for (const [item, tools, result] of [['dilucion', ['agua', 'pipeta', 'pipeta', 'agua', 'tapon'], 1], ['naoh', ['soda', 'agua', 'bagueta', 'vaso', 'agua', 'tapon'], 0.1]] as const) {
+      const r = new SolutionRun(item);
+      for (const tool of tools) use(r, tool);
+      expect([r.step, r.wrong.length]).toEqual([r.goals.length - 1, 0]);
+      expect(r.result).toBeCloseTo(result, 3);
+      close(r);
+      expect([r.complete, r.rightCalculations]).toEqual([true, 2]);
+    }
+  });
+  it('en básico explica los errores y deja terminar lo que quedó a medias', () => {
+    const r = new SolubilityRun();
+    expect([r.begin('mechero'), r.begin('sal'), r.reveal]).toEqual([false, false, 'nitrato']);
+    use(r, 'nitrato', () => r.masses[0] > 0.3);
+    r.probe = 1;
+    expect([r.begin('nitrato'), r.unfinished]).toEqual([false, true]);
+    r.probe = 0;
+    use(r, 'nitrato', () => r.masses[0] > 1);
+    expect(r.step).toBe(1);
+    const d = new SolutionRun('dilucion');
+    expect([d.begin('pipeta'), d.message.includes('salpicar'), d.begin('soda')]).toEqual([false, true, false]);
+    use(d, 'agua', () => d.volume > 20);
+    expect([d.step, d.begin('pipeta'), d.unfinished]).toEqual([0, false, true]);
+    use(d, 'agua');
+    use(d, 'pipeta', () => d.aliquot > 20);
+    expect([d.step, d.loaded]).toEqual([1, false]);
+    use(d, 'pipeta');
+    expect([d.step, d.loaded]).toEqual([2, true]);
+  });
+  it('los puntos medidos caen sobre la curva', () => {
+    for (let i = 0; i < 60; i++) {
+      const masses = [0.9 + (i % 5) / 10, 2.1 - (i % 4) / 10, 1.55];
+      const r = curve(masses);
+      expect([r.slips, r.result! < 1.5]).toEqual([[], true]);
+      close(r);
+      for (const c of r.calculations) expect(new Set(c.options.map((o) => o.text)).size).toBe(3);
+      expect([r.complete, r.rightCalculations]).toEqual([true, 3]);
+    }
+  });
+  it('medir tarde o repetir la masa altera la curva, y se puede calentar otra vez', () => {
+    const r = new SolubilityRun('avanzado', () => 0.5);
+    dose(r, [2, 1.5, 1]);
+    use(r, 'agua');
+    use(r, 'mechero', () => r.bath > 60);
+    r.probe = 0;
+    expect([r.begin('termometro'), r.message.includes('Calienta más')]).toEqual([false, true]);
+    use(r, 'mechero');
+    wait(r, () => r.bath < 78);
+    use(r, 'termometro');
+    expect(r.slips).toEqual(['tarde']);
+    use(r, 'mechero');
+    use(r, 'termometro');
+    expect([r.slips, r.begin('termometro')]).toEqual([[], false]);
+    expect(curve([1.5, 1.52, 1], () => 0.5).slips).toEqual(['parecidos']);
+  });
+  it('la molaridad sale cerca de la pedida y los errores la alejan', () => {
+    for (const item of ['dilucion', 'naoh'] as const) {
+      for (let i = 0; i < 40; i++) {
+        const r = solution(item);
+        expect([r.slips, Math.abs(r.result! / r.target - 1) < 0.03]).toEqual([[], true]);
+        close(r);
+        for (const c of r.calculations) expect(new Set(c.options.map((o) => o.text)).size).toBe(3);
+        expect([r.complete, r.rightCalculations]).toEqual([true, 3]);
+      }
+      expect(solution(item, { volume: 104 }).slips).toEqual(['aforo']);
+      expect(solution(item, { volume: 95 }).result!).toBeGreaterThan(solution(item, { volume: 95 }).target * 1.02);
+    }
+    expect(solution('dilucion', { amount: 1.2 }).slips).toEqual(['alicuota']);
+    expect(solution('dilucion', { first: false }).slips).toEqual(['orden']);
+    expect(solution('naoh', { amount: 1.3 }).slips).toEqual(['masa']);
+  });
+  it('sin disolver, el NaOH se queda en el vaso', () => {
+    const r = new SolutionRun('naoh', 'avanzado', () => 0.5);
+    use(r, 'soda', () => r.soda >= r.needed - 0.001);
+    expect(r.begin('vaso')).toBe(false);
+    use(r, 'agua', () => r.cupWater >= 30);
+    use(r, 'bagueta', () => r.stir > 0.5);
+    use(r, 'vaso');
+    use(r, 'agua', () => r.volume >= 99.9);
+    use(r, 'tapon');
+    expect([r.slips, r.result! < 0.13]).toEqual([['disolver'], true]);
+  });
+  it('siempre se puede terminar, aunque se exagere con todo', () => {
+    const d = new SolutionRun('dilucion', 'avanzado', () => 0.1);
+    use(d, 'agua');
+    use(d, 'pipeta');
+    use(d, 'pipeta');
+    expect([d.volume, d.unfinished]).toEqual([106, false]);
+    use(d, 'tapon');
+    const n = new SolutionRun('naoh', 'avanzado', () => 0.1);
+    use(n, 'soda');
+    use(n, 'agua');
+    use(n, 'bagueta');
+    use(n, 'vaso');
+    use(n, 'agua');
+    use(n, 'tapon');
+    for (const r of [d, n]) { close(r, false); expect(r.complete).toBe(true); }
+  });
+  it('crea los reportes, completos y a medias', async () => {
+    const full = [curve([2, 1.5, 1]), solution('dilucion'), solution('naoh', { volume: 105 })];
+    for (const r of full) close(r, false);
+    const left = (['basico', 'avanzado'] as const).flatMap((mode) => [new SolubilityRun(mode), new SolutionRun('dilucion', mode), new SolutionRun('naoh', mode)]);
+    for (const r of left) r.finish();
+    for (const r of [...full, ...left]) expect((await buildReport(r, 'Ana')).length).toBeGreaterThan(1000);
   });
 });
 

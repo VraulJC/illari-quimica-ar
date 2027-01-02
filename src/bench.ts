@@ -85,7 +85,7 @@ export interface Product {
   scale: number;
   storedScale: number;
 }
-interface Held { tool?: Tool; product?: Product; x: number; y: number; touch: boolean; dwell: number; judged: boolean }
+interface Held { tool?: Tool; product?: Product; x: number; y: number; touch: boolean; dwell: number; judged: boolean; used: boolean }
 export interface Pose { at: THREE.Vector3; tilt: number; scale: number }
 
 /** Granos de arena, sal o caliza. El color de fondo lo da el material. */
@@ -160,6 +160,29 @@ export function buildTube(radius: number, height: number): { object: THREE.Group
   fill.position.y = 0.025;
   object.add(fill, ...glassShell(new THREE.LatheGeometry(v2(wall), 48)));
   return { object, fill };
+}
+
+/** Largo del termómetro. */
+export const ROD = 1.3;
+/** Termómetro con el origen en su centro; `column` se escala en altura. */
+export function buildThermometer(): { object: THREE.Group; column: THREE.Mesh } {
+  const object = new THREE.Group();
+  const red = new THREE.MeshStandardMaterial({ color: 0xc8281e, roughness: 0.4 });
+  const scale = paint(64, 1024, (ctx) => {
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, 64, 1024);
+    ctx.fillStyle = '#14225a';
+    for (let i = 0; i <= 50; i++) ctx.fillRect(0, 20 + i * 19.6, i % 5 ? 16 : 28, 5);
+  });
+  const back = mesh(new THREE.BoxGeometry(0.1, ROD - 0.24, 0.01), new THREE.MeshStandardMaterial({ map: scale, roughness: 0.8 }), 3);
+  back.position.set(0, 0.08, -0.01);
+  const bulb = mesh(new THREE.SphereGeometry(0.06, 20, 16), red, 4);
+  bulb.position.y = -ROD / 2 + 0.07;
+  const column = mesh(new THREE.CylinderGeometry(0.02, 0.02, 1, 12).translate(0, 0.5, 0), red, 4);
+  column.position.set(0, -ROD / 2 + 0.07, 0.015);
+  const wall = glassShell(new THREE.CapsuleGeometry(0.075, ROD - 0.15, 10, 28));
+  object.add(back, bulb, column, ...wall);
+  return { object, column };
 }
 
 /** Regla, con el origen en su centro. */
@@ -304,6 +327,10 @@ export abstract class WorkBench<P extends BenchPractice> extends Stage {
 
   // ---------- Lo propio de cada práctica ----------
 
+  /** Qué tan cerca y por cuánto tiempo hay que estar para empezar a usar algo. */
+  protected reach = NEAR;
+  protected dwell = DWELL;
+
   /** Lugar en el estante, de 0 a 5; `mesa` si espera sobre la mesa, o null si no se usa ahora. */
   protected abstract home(tool: Tool, practice: P): number | 'mesa' | null;
   /** Dónde espera lo que no va en el estante, medido desde la mesa. */
@@ -439,7 +466,7 @@ export abstract class WorkBench<P extends BenchPractice> extends Stage {
       const wanted = [...this.tools.filter((t) => t.object.visible), ...this.products].filter((item) => near(this.middle(item))).at(-1);
       return wanted?.id ?? null;
     }
-    this.held = { ...found, x, y, touch: roll === null, dwell: 0, judged: false };
+    this.held = { ...found, x, y, touch: roll === null, dwell: 0, judged: false, used: false };
     if (found.tool && mix.active === found.tool.id) mix.paused = true;
     return found.tool?.id ?? `producto-${this.carried(found.product!)}`;
   }
@@ -474,7 +501,7 @@ export abstract class WorkBench<P extends BenchPractice> extends Stage {
       const { id, placed } = held.tool;
       if (placed) {
         if (mix.active !== id) { if (over) mix.begin(id); } else if (!over) mix.end();
-      } else if (!held.judged && over) {
+      } else if (!held.judged && !held.used && over) {
         // Se soltó enseguida: no alcanzó a hacer nada, pero se explica qué falta.
         if (mix.active === id || mix.begin(id)) mix.end();
       }
@@ -499,7 +526,7 @@ export abstract class WorkBench<P extends BenchPractice> extends Stage {
     const point = this.handPoint(held);
     const away = Math.abs(point.x - this.targetX(id));
     const using = mix.active === id;
-    const inside = this.overBench(held) && away < (using ? FAR : NEAR);
+    const inside = this.overBench(held) && away < (using ? FAR : this.reach);
     if (!inside) {
       held.dwell = 0;
       held.judged = false;
@@ -508,9 +535,9 @@ export abstract class WorkBench<P extends BenchPractice> extends Stage {
     }
     if (using || held.judged) return;
     held.dwell += dt;
-    if (held.dwell < DWELL) return;
+    if (held.dwell < this.dwell) return;
     held.judged = true;
-    mix.begin(id);
+    if (mix.begin(id)) held.used = true;
   }
 
   /** Cuánto se movió la bagueta. Se descarta el temblor de la mano. */

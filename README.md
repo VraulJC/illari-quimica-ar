@@ -24,7 +24,7 @@ En básico se ven los experimentos cortos, con pistas; en avanzado, la práctica
 5. **Ácidos y bases** (secundaria, básico): listo.
 6. **Termoquímica**: listo. Tres medidas en un calorímetro de tecnopor: neutralización, disolución de una sal y metal caliente en agua. En básico se mide antes y después y se decide qué libera y qué absorbe calor. En avanzado se calculan el ΔH de neutralización, el ΔH de disolución del NaCl y el calor específico del zinc; medir sin tapa, sin agitar o antes de tiempo aleja el resultado.
 7. **Propiedades de los gases**: listo. Se recoge H₂ en una bureta invertida y se comparan las velocidades del NH₃ y del HCl en un tubo. En avanzado se calculan el volumen molar del H₂ y el cociente de Graham; dejar aire en la bureta, medir antes de tiempo, no secar el tubo o usar cantidades distintas aleja el resultado.
-8. **Concentraciones** (secundaria, avanzado): pendiente.
+8. **Solubilidad y soluciones**: listo. Se disuelve KNO₃ con calor y se mide a qué temperatura cristaliza, se diluye HCl 2 M y se prepara NaOH a partir del sólido. En avanzado se traza la curva de solubilidad con tres tubos y se calcula cuánto tomar o pesar para la molaridad pedida; medir tarde, pasarse de la marca de la fiola o no disolver todo aleja el resultado.
 9. **Titulación** (preuniversitario): pendiente.
 10. **Equilibrio ácido-base** (universidad): pendiente.
 
@@ -74,10 +74,11 @@ En un teléfono, la cámara solo funciona si la página se abre con `https`.
 - `src/gas.ts`: gases, descomposición del KClO₃ y cálculos
 - `src/heat.ts`: calorímetro, temperaturas y cálculos de Termoquímica
 - `src/molar.ts`, `src/graham.ts`: volumen molar del H₂ y ley de Graham, con sus cálculos
+- `src/solubility.ts`, `src/solution.ts`: curva de solubilidad del KNO₃ y preparación de soluciones, con sus cálculos
 - `src/practice.ts`: lo común a las prácticas sobre la mesa: fases, preguntas y duración
-- `src/talk.ts`, `src/mixture-talk.ts`, `src/precipitation-talk.ts`, `src/gas-talk.ts`, `src/heat-talk.ts`, `src/law-talk.ts`: textos de esas prácticas
+- `src/talk.ts`, `src/mixture-talk.ts`, `src/precipitation-talk.ts`, `src/gas-talk.ts`, `src/heat-talk.ts`, `src/law-talk.ts`, `src/solution-talk.ts`: textos de esas prácticas
 - `src/bench.ts`: mesa y estantes comunes: tomar, usar, soltar y guardar
-- `src/mixlab.ts`, `src/preciplab.ts`, `src/gaslab.ts`, `src/heatlab.ts`, `src/molarlab.ts`, `src/grahamlab.ts`: escena de cada práctica
+- `src/mixlab.ts`, `src/preciplab.ts`, `src/gaslab.ts`, `src/heatlab.ts`, `src/molarlab.ts`, `src/grahamlab.ts`, `src/solubilitylab.ts`, `src/solutionlab.ts`: escena de cada práctica
 - `src/report.ts`: reportes en PDF, creados en el propio dispositivo
 - `src/sheet.ts`: diseño de la hoja del reporte
 - `src/stage.ts`: cámara 3D y encuadre comunes a las escenas

@@ -4,7 +4,7 @@ import type { Mode } from './materials';
 import { EXERCISES } from './mixture';
 import { REACTIONS } from './precipitation';
 
-export type ActivityId = 'materiales' | 'mezcla' | 'precipitados' | 'gases' | 'acidos' | 'calor' | 'leyes';
+export type ActivityId = 'materiales' | 'mezcla' | 'precipitados' | 'gases' | 'acidos' | 'calor' | 'leyes' | 'soluciones';
 
 /** Lo que se hace en una mesa. */
 export interface Experiment {
@@ -80,7 +80,17 @@ export const LABS: Laboratory[] = [
       { name: 'Ley de Graham', about: 'Difusión de NH₃ y HCl, sin pistas y con cálculos.', mode: 'avanzado', item: 'graham' },
     ],
   },
-  { title: 'Concentraciones', short: 'Concentraciones', about: 'Prepara soluciones y calcula su molaridad al diluirlas.', experiments: [] },
+  {
+    id: 'soluciones', title: 'Solubilidad y soluciones', short: 'Soluciones', about: 'Mide cuánto se disuelve una sal y prepara soluciones exactas.',
+    experiments: [
+      { name: 'Cristales al enfriar', about: 'Disuelve KNO₃ con calor y míralo cristalizar, con pistas.', mode: 'basico', item: 'solubilidad' },
+      { name: 'Diluye un ácido', about: 'De HCl 2 M a HCl 1 M, con pistas.', mode: 'basico', item: 'dilucion' },
+      { name: 'De sólido a solución', about: 'Pesa NaOH y prepara 100 mL, con pistas.', mode: 'basico', item: 'naoh' },
+      { name: 'Curva de solubilidad', about: 'KNO₃ en tres tubos, sin pistas y con cálculos.', mode: 'avanzado', item: 'solubilidad' },
+      { name: 'Dilución del HCl', about: 'Calcula cuánto tomar, sin pistas.', mode: 'avanzado', item: 'dilucion' },
+      { name: 'Solución de NaOH', about: 'Calcula cuánto pesar, sin pistas.', mode: 'avanzado', item: 'naoh' },
+    ],
+  },
   { title: 'Titulación', short: 'Titulación', about: 'Mide la concentración de un ácido con una base.', experiments: [] },
   { title: 'Equilibrio ácido-base', short: 'Equilibrio', about: 'Trabaja con Ka, pKa y soluciones amortiguadoras.', experiments: [] },
 ];
@@ -99,7 +109,7 @@ export const numberOf = (lab: number, experiment: number): number => {
 
 /** Claves de cuando se completaba un nivel entero, para no perder ese avance. */
 const OLD_KEYS: Record<ActivityId, string> = {
-  materiales: 'illari.materiales', mezcla: 'illari.mezcla', precipitados: 'illari.precipitados', gases: 'illari.gases', acidos: 'illari.nivel1', calor: 'illari.calor', leyes: 'illari.leyes',
+  materiales: 'illari.materiales', mezcla: 'illari.mezcla', precipitados: 'illari.precipitados', gases: 'illari.gases', acidos: 'illari.nivel1', calor: 'illari.calor', leyes: 'illari.leyes', soluciones: 'illari.soluciones',
 };
 const key = (id: ActivityId, experiment: number) => `illari.hecho.${id}.${experiment + 1}`;
 
