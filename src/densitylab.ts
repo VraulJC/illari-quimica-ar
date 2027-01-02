@@ -12,8 +12,8 @@ import { type Liquid, liquid } from './solutionlab';
 const text = (n: number, digits: number) => n.toFixed(digits).replace('.', ',');
 
 /** Balanza con pantalla al frente; el origen está en su base. */
-const PAN = 0.36;
-class Balance {
+export const PAN = 0.36;
+export class Balance {
   readonly object = new THREE.Group();
   private readonly screen = new Screen(0.72, 0.2);
   constructor() {

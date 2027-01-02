@@ -233,6 +233,9 @@ function weigher(p: Painter, x: number, y: number): void { p.block(x, y - 5, 18,
 function stone(p: Painter, x: number, y: number, color: string): void { p.rect(x + 1, y - 6, 5, 6, color).rect(x, y - 4, 8, 4, color).rect(x + 2, y - 6, 3, 1, shade(color, -0.3)); }
 function marble(p: Painter, x: number, y: number): void { p.rect(x + 1, y - 7, 5, 7, '#3f7fd0').rect(x, y - 6, 7, 5, '#3f7fd0').rect(x + 2, y - 5, 2, 2, '#cfe3ff'); }
 function tall(p: Painter, x: number, y: number, level: number): void { p.rect(x - 1, y - 2, 9, 2, '#3f7fd0').rect(x + 1, y - 24, 5, 22, GLASS).rect(x + 1, y - 2 - level, 5, level, '#9cc9e0'); }
+/** Botella, con o sin tapa, y cuaderno abierto de pie. */
+function jar(p: Painter, x: number, y: number, color: string, cap: boolean): void { p.rect(x, y - 11, 9, 11, GLASS).rect(x + 1, y - 5, 7, 4, color).rect(x + 3, y - 14, 3, 3, GLASS); if (cap) p.rect(x + 2, y - 16, 5, 3, '#1d5fa8'); }
+function pad(p: Painter, x: number, y: number): void { p.rect(x, y - 14, 14, 14, '#1B2F6E').rect(x + 1, y - 13, 12, 12, '#fffdf4'); for (const line of [10, 7, 4]) p.rect(x + 3, y - line, 8, 1, '#95B3B8'); }
 /** pHmetro de mano en su soporte. */
 function meter(p: Painter, x: number, y: number): void {
   p.rect(x, y - 2, 9, 2, '#4a4f58').block(x + 2, y - 20, 5, 11, '#eda033').rect(x + 3, y - 18, 3, 3, '#c9f0c9').rect(x + 4, y - 9, 1, 7, GLASS);
@@ -300,6 +303,11 @@ const ON_TABLE: Record<string, (p: Painter, x: number, y: number) => void> = {
   '122': (p, x, y) => { weigher(p, x + 4, y); flask(p, x + 29, y, '#dbe9ee'); flask(p, x + 44, y, '#e8c84a'); },
   '123': (p, x, y) => { weigher(p, x + 2, y); marble(p, x + 7, y - 6); stone(p, x + 24, y, '#8a8f98'); stone(p, x + 34, y, '#a59a80'); tall(p, x + 48, y, 12); },
   '124': (p, x, y) => { weigher(p, x + 2, y); flask(p, x + 7, y - 6, '#dbe9ee'); flask(p, x + 29, y, '#dbe9ee'); flask(p, x + 44, y, '#e4dcc0'); },
+  '130': (p, x, y) => { weigher(p, x + 6, y); jar(p, x + 11, y - 6, '#9cc9e0', false); pad(p, x + 36, y); },
+  '131': (p, x, y) => { weigher(p, x + 6, y); jar(p, x + 11, y - 6, '#dbe9ee', false); pad(p, x + 36, y); },
+  '132': (p, x, y) => { weigher(p, x + 6, y); jar(p, x + 11, y - 6, '#dbe9ee', true); pad(p, x + 36, y); },
+  '133': (p, x, y) => { weigher(p, x + 2, y); jar(p, x + 7, y - 6, '#dbe9ee', true); pad(p, x + 24, y); beaker(p, x + 44, y, '#f4f5f7'); },
+  '134': (p, x, y) => { weigher(p, x + 6, y); p.rect(x + 9, y - 10, 12, 4, '#4a4e57').rect(x + 11, y - 12, 7, 2, '#ef8a2c').rect(x + 13, y - 14, 3, 2, '#ffd75a'); pad(p, x + 36, y); },
 };
 /** De dónde salen burbujas en cada mesa: posición y color. */
 export const BUBBLES: Record<string, [number, string]> = {

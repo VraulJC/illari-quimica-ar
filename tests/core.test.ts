@@ -4,6 +4,7 @@ import { GestureReader, videoToScreen, wrapAngle, type Point } from '../src/gest
 import { CHALLENGE, DROPS, hintText, Level1, MAX_HINTS, SUBSTANCES, TARGET_ML } from '../src/level1';
 import { ElectrolysisRun, GalvanicRun } from '../src/cells';
 import { LiquidRun, SolidRun, STUFF } from '../src/density';
+import { BottleRun, gasOf, WoolRun } from '../src/mass';
 import { LABS, tables } from '../src/course';
 import { GRAHAM_RACK, GrahamRun, type GrahamToolId, TRAVEL_S } from '../src/graham';
 import { CAPACITY, MolarRun, type MolarToolId, REACT_S } from '../src/molar';
@@ -1370,8 +1371,7 @@ describe('recorrido', () => {
     return { found, exits };
   };
 
-  it('desde cada entrada se llega a todas las puertas, mesas y salidas', () => {
-    for (const mode of ['basico', 'avanzado'] as const) {
+  it.each(['basico', 'avanzado'] as const)('desde cada entrada se llega a todas las puertas, mesas y salidas: %s', (mode) => {
     const world = new World(LABS, mode);
     world.ready = true;
     expect(world.scene.id).toBe('espera');
@@ -1387,8 +1387,7 @@ describe('recorrido', () => {
         expect([...exits].sort()).toEqual(actions.flatMap(({ action }) => (action!.type === 'ir' ? [action!.to] : [])).sort());
       }
     }
-    }
-  }, 20_000);
+  }, 30_000);
   it('sin equipo de protección los laboratorios no abren', () => {
     const world = new World(LABS, 'basico');
     world.go('quimica');
@@ -1671,6 +1670,99 @@ describe('densidad', () => {
     const done = [solids({ zero: false, dry: false }), liquids({ full: false })];
     for (const r of done) close(r);
     const left = [new SolidRun('piedra'), new SolidRun('esferas'), new SolidRun('solidos', 'avanzado'), new LiquidRun(), new LiquidRun('avanzado')];
+    for (const r of left) r.finish();
+    for (const r of [...done, ...left]) expect((await buildReport(r, 'Ana')).length).toBeGreaterThan(1000);
+  });
+});
+
+describe('conservación de la masa', () => {
+  const wait = (r: BottleRun | WoolRun, seconds: number) => { for (let i = 0; i < seconds * 50; i++) r.tick(0.02); };
+  const go = (r: BottleRun | WoolRun, tool: string, stop = () => false) => {
+    expect([tool, r.begin(tool as never), r.message]).toEqual([tool, true, r.message]);
+    for (let i = 0; i < 3000 && r.active && !stop(); i++) r.tick(0.01);
+    r.end();
+  };
+  const close = (r: BottleRun | WoolRun) => {
+    for (const p of r.products) expect(r.store(p, p)).toBe(true);
+    if (r.mode === 'avanzado') r.calculate();
+    while (r.calculation) {
+      expect([r.calculation.options.length, new Set(r.calculation.options.map((o) => o.text)).size]).toEqual([3, 3]);
+      r.answer(r.calculation.options.find((o) => o.correct)!);
+    }
+    expect(r.complete).toBe(true);
+  };
+  const gas = (grams: number, { cap = true, late = false, hurry = false } = {}) => {
+    const r = new BottleRun('gas', 'avanzado');
+    go(r, 'caco3', () => r.solid >= grams);
+    go(r, 'tubo');
+    if (cap && !late) go(r, 'tapa');
+    go(r, 'cuaderno');
+    if (late) go(r, 'tapa');
+    go(r, 'botella');
+    if (!hurry) wait(r, 5);
+    if (cap) { go(r, 'cuaderno'); go(r, 'tapa'); if (!hurry) wait(r, 3); }
+    go(r, 'cuaderno');
+    return r;
+  };
+  const wool = ({ open = true, cold = true } = {}) => {
+    const r = new WoolRun();
+    go(r, 'lana');
+    if (open) go(r, 'pinza');
+    go(r, 'cuaderno');
+    go(r, 'fosforo');
+    expect(r.begin('cuaderno')).toBe(false);
+    wait(r, cold ? 10 : 5.1);
+    go(r, 'cuaderno');
+    return r;
+  };
+
+  it('en básico la masa solo baja si el gas puede salir', () => {
+    for (const item of ['azucar', 'abierto', 'cerrado'] as const) for (let n = 0; n < 10; n++) {
+      const r = new BottleRun(item);
+      const steps = [item === 'azucar' ? 'agua' : 'caco3', 'tubo', ...(item === 'cerrado' ? ['tapa'] : []), 'cuaderno', 'botella'];
+      for (const s of steps) { if (s !== 'botella' && s !== 'cuaderno') expect(r.canGrab('botella')).toBe(r.tube); go(r, s); }
+      expect([r.begin('cuaderno'), r.refused]).toEqual([false, true]);
+      wait(r, 5);
+      go(r, 'cuaderno');
+      expect([r.ready, r.step, r.products]).toEqual([true, r.goals.length - 1, [item === 'abierto' ? 'menos' : 'igual']]);
+      if (item === 'abierto') expect(Math.abs(r.result! - 0.35)).toBeLessThan(0.02);
+      else expect(r.closed ?? r.after).toBe(r.before);
+      expect(r.store(r.fate, 'mas')).toBe(false);
+      close(r);
+    }
+  });
+  it('en avanzado el CO₂ que sale coincide con el cálculo', () => {
+    for (const g of [0.5, 0.7, 0.88, 1, 1.02, 1.2, 1.5]) for (let n = 0; n < 5; n++) {
+      const r = gas(g);
+      expect([r.slips, r.closed, Math.abs(r.result! - r.expected) < 0.015]).toEqual([[], r.before, true]);
+      close(r);
+      expect(r.rightCalculations).toBe(3);
+    }
+    expect(gasOf(1.5)).toBeCloseTo(0.44);
+  });
+  it('en avanzado los descuidos se informan', () => {
+    expect([gas(1, { cap: false }).slips, gas(1, { late: true }).slips, gas(1, { hurry: true }).slips]).toEqual([['abierta'], ['tapa'], ['prisa']]);
+    for (const o of [{ cap: false }, { late: true }, { hurry: true }]) close(gas(1, o));
+    const r = new BottleRun('gas', 'avanzado');
+    expect(r.begin('tubo')).toBe(false);
+    go(r, 'caco3', () => r.solid > 0.6);
+    go(r, 'tubo');
+    expect(r.begin('botella')).toBe(false);
+  });
+  it('la lana de acero pesa más después de arder', () => {
+    for (let n = 0; n < 20; n++) {
+      const r = wool();
+      expect([r.slips, Math.abs(r.result! - r.expected) < 0.015, r.products]).toEqual([[], true, ['mas']]);
+      close(r);
+      const bad = wool({ open: false, cold: false });
+      expect([bad.slips, bad.result! > 0 && bad.result! < r.result!]).toEqual([['apretada', 'caliente'], true]);
+      close(bad);
+    }
+  });
+  it('crean los reportes, completos y a medias', async () => {
+    const done = [gas(1.2), gas(1, { late: true }), wool({ cold: false })];
+    for (const r of done) close(r);
+    const left = [new BottleRun('azucar'), new BottleRun('abierto'), new BottleRun('cerrado'), new BottleRun('gas', 'avanzado'), new WoolRun()];
     for (const r of left) r.finish();
     for (const r of [...done, ...left]) expect((await buildReport(r, 'Ana')).length).toBeGreaterThan(1000);
   });

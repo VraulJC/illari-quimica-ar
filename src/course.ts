@@ -4,7 +4,7 @@ import type { Mode } from './materials';
 import { EXERCISES } from './mixture';
 import { REACTIONS } from './precipitation';
 
-export type ActivityId = 'materiales' | 'mezcla' | 'precipitados' | 'gases' | 'acidos' | 'calor' | 'leyes' | 'soluciones' | 'cinetica' | 'titulacion' | 'equilibrio' | 'electroquimica' | 'densidad';
+export type ActivityId = 'materiales' | 'mezcla' | 'precipitados' | 'gases' | 'acidos' | 'calor' | 'leyes' | 'soluciones' | 'cinetica' | 'titulacion' | 'equilibrio' | 'electroquimica' | 'densidad' | 'masa';
 
 /** Lo que se hace en una mesa. */
 export interface Experiment {
@@ -140,6 +140,16 @@ export const LABS: Laboratory[] = [
       { name: 'Densidad de líquidos', about: 'Identifica una muestra con el picnómetro, sin pistas.', mode: 'avanzado', item: 'liquidos' },
     ],
   },
+  {
+    id: 'masa', title: 'Conservación de la masa', short: 'La masa', about: 'Pesa antes y después para saber adónde va la materia.',
+    experiments: [
+      { name: 'El azúcar que no se ve', about: 'Disuélvela y comprueba si sigue ahí.', mode: 'basico', item: 'azucar' },
+      { name: 'Reacción sin tapa', about: 'Sale un gas. Mira qué marca la balanza.', mode: 'basico', item: 'abierto' },
+      { name: 'Reacción con tapa', about: 'La misma reacción, pero el gas no puede salir.', mode: 'basico', item: 'cerrado' },
+      { name: 'Cerrada y abierta', about: 'Mide el CO₂ que sale al quitar la tapa, sin pistas.', mode: 'avanzado', item: 'gas' },
+      { name: 'Lana de acero que arde', about: 'Averigua por qué pesa más después de quemarse.', mode: 'avanzado', item: 'lana' },
+    ],
+  },
 ];
 
 /** Los experimentos de un laboratorio en esa modalidad, por su posición en la lista completa. */
@@ -156,7 +166,7 @@ export const numberOf = (lab: number, experiment: number): number => {
 
 /** Claves de cuando se completaba un nivel entero, para no perder ese avance. */
 const OLD_KEYS: Record<ActivityId, string> = {
-  materiales: 'illari.materiales', mezcla: 'illari.mezcla', precipitados: 'illari.precipitados', gases: 'illari.gases', acidos: 'illari.nivel1', calor: 'illari.calor', leyes: 'illari.leyes', soluciones: 'illari.soluciones', cinetica: 'illari.cinetica', titulacion: 'illari.titulacion', equilibrio: 'illari.equilibrio', electroquimica: 'illari.electroquimica', densidad: 'illari.densidad',
+  materiales: 'illari.materiales', mezcla: 'illari.mezcla', precipitados: 'illari.precipitados', gases: 'illari.gases', acidos: 'illari.nivel1', calor: 'illari.calor', leyes: 'illari.leyes', soluciones: 'illari.soluciones', cinetica: 'illari.cinetica', titulacion: 'illari.titulacion', equilibrio: 'illari.equilibrio', electroquimica: 'illari.electroquimica', densidad: 'illari.densidad', masa: 'illari.masa',
 };
 const key = (id: ActivityId, experiment: number) => `illari.hecho.${id}.${experiment + 1}`;
 
