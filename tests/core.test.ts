@@ -5,6 +5,7 @@ import { CHALLENGE, DROPS, hintText, Level1, MAX_HINTS, SUBSTANCES, TARGET_ML } 
 import { LABS, tables } from '../src/course';
 import { GRAHAM_RACK, GrahamRun, type GrahamToolId, TRAVEL_S } from '../src/graham';
 import { CAPACITY, MolarRun, type MolarToolId, REACT_S } from '../src/molar';
+import { type KineticsId, KineticsRun, type KineticsToolId } from '../src/kinetics';
 import { saturation, solubility, SolubilityRun, type SolubilityToolId } from '../src/solubility';
 import { type SolutionId, SolutionRun, type SolutionToolId } from '../src/solution';
 import { HEATS, type HeatId, HeatRun, heatRack, type HeatToolId } from '../src/heat';
@@ -1033,6 +1034,132 @@ describe('solubilidad y soluciones', () => {
     const left = (['basico', 'avanzado'] as const).flatMap((mode) => [new SolubilityRun(mode), new SolutionRun('dilucion', mode), new SolutionRun('naoh', mode)]);
     for (const r of left) r.finish();
     for (const r of [...full, ...left]) expect((await buildReport(r, 'Ana')).length).toBeGreaterThan(1000);
+  });
+});
+
+describe('cinética química', () => {
+  const ITEMS: KineticsId[] = ['concentracion', 'temperatura', 'catalizador'];
+  const use = (r: KineticsRun, tool: KineticsToolId) => {
+    expect([tool, r.begin(tool), r.message]).toEqual([tool, true, r.message]);
+    for (let i = 0; i < 900 && r.active && !r.enough; i++) r.tick(0.01, 0.02);
+    r.end();
+  };
+  const wait = (r: KineticsRun, s: number) => { for (let t = 0; t < s; t += 0.02) r.tick(0.02); };
+  /** Mezcla un par y lo mide, con los atrasos dados. */
+  const measure = (r: KineticsRun, pair: number, { start = 0.3, stop = 0.3, stir = r.mode === 'avanzado' } = {}) => {
+    use(r, `tubo${pair + 1}` as KineticsToolId);
+    wait(r, start);
+    use(r, 'cronometro');
+    if (stir) use(r, 'bagueta');
+    for (let i = 0; i < 9000 && r.trials[pair].blueAt === null; i++) r.tick(0.01);
+    wait(r, stop);
+    use(r, 'cronometro');
+    wait(r, 0.5);
+  };
+  const prepare = (r: KineticsRun, water = true) => {
+    const basic = r.mode === 'basico';
+    if (!basic) for (const t of ['persulfato', 'yoduro', ...(water ? ['agua'] : [])] as const) use(r, t as 'agua');
+    else if (r.item !== 'catalizador') use(r, 'persulfato');
+    if (r.item === 'temperatura') { use(r, 'bano'); wait(r, 7); }
+    if (r.item === 'catalizador') (basic ? ['cobre', 'agua'] as const : ['cobre', 'plata', 'agua'] as const).forEach((d, i) => { r.probe = i; use(r, d); });
+    return r;
+  };
+  const close = (r: KineticsRun, correct = true) => {
+    for (const id of r.products) expect(r.store(id, id)).toBe(true);
+    r.calculate();
+    while (r.calculation) r.answer(r.calculation.options.find((o) => o.correct === correct)!);
+  };
+  const full = (item: KineticsId, options = {}, water = true, random = Math.random) => {
+    const r = prepare(new KineticsRun(item, 'avanzado', random), water);
+    for (let i = 0; i < r.count; i++) measure(r, i, options);
+    return r;
+  };
+
+  it('en básico se completan con las pistas, en cualquier orden', () => {
+    for (const item of ITEMS) for (const pairs of [[0, 1], [1, 0]]) {
+      const r = prepare(new KineticsRun(item));
+      for (const i of pairs) measure(r, i);
+      expect([item, r.step, r.wrong.length, r.ready]).toEqual([item, r.goals.length - 1, 0, true]);
+      const fast = item === 'temperatura' ? 1 : 0;
+      expect([r.paceOf(fast), r.trials[fast].time! * 1.8 < r.trials[1 - fast].time!]).toEqual(['rapido', true]);
+      close(r);
+      expect([r.complete, r.rightCalculations]).toEqual([true, 2]);
+    }
+  });
+  it('en básico la reacción espera al cronómetro, y este se detiene solo', () => {
+    const r = prepare(new KineticsRun('concentracion'));
+    expect([r.begin('hielo'), r.begin('yoduro'), r.reveal]).toEqual([false, false, null]);
+    r.begin('cronometro');
+    expect([r.refused, r.running]).toEqual([true, false]);
+    use(r, 'tubo1');
+    wait(r, 20);
+    expect(r.trials[0].blueAt).toBeNull();
+    r.begin('cronometro');
+    wait(r, 2);
+    r.begin('cronometro');
+    expect([r.refused, r.running]).toEqual([true, true]);
+    wait(r, 20);
+    expect([r.running, r.trials[0].time! < 11, r.step]).toEqual([false, true, 4]);
+  });
+  it('los tiempos son los de la reacción real y dan orden 1 y k', () => {
+    for (let n = 0; n < 40; n++) {
+      const r = full('concentracion');
+      expect(r.slips).toEqual([]);
+      expect(Math.abs(r.trials[0].time! - 12.1)).toBeLessThan(0.5);
+      expect(Math.abs(r.trials[2].time! - 25.3)).toBeLessThan(0.6);
+      expect(Math.abs(r.result! / r.expected - 1)).toBeLessThan(0.05);
+      close(r);
+      for (const c of r.calculations) expect(new Set(c.options.map((o) => o.text)).size).toBe(3);
+      for (const i of [1, 2]) expect(Math.abs(Number(r.calculations[i].options.find((o) => o.correct)!.text.replace(',', '.')) - 1)).toBeLessThan(0.25);
+      expect([r.complete, r.rightCalculations]).toEqual([true, 4]);
+    }
+  });
+  it('el calor y el cobre aceleran; la plata no', () => {
+    for (let n = 0; n < 20; n++) for (const item of ['temperatura', 'catalizador'] as const) {
+      const r = full(item);
+      expect([item, r.slips, Math.abs(r.result! / r.expected - 1) < 0.1]).toEqual([item, [], true]);
+      if (item === 'catalizador') expect([0, 1, 2].map((i) => r.paceOf(i))).toEqual(['rapido', 'lento', 'medio']);
+      close(r);
+      for (const c of r.calculations) expect(new Set(c.options.map((o) => o.text)).size).toBe(3);
+      expect([r.complete, r.rightCalculations]).toEqual([true, 3]);
+    }
+  });
+  it('el agua que iguala los volúmenes no deja una gota', () => {
+    const r = new KineticsRun('catalizador', 'avanzado');
+    for (const t of ['persulfato', 'yoduro', 'agua'] as const) use(r, t);
+    expect([r.trials.map((t) => t.drop), r.isDrop('agua')]).toEqual([[null, null, null], true]);
+  });
+  it('en avanzado cada error se nota', () => {
+    const half = () => 0.5;
+    expect(full('concentracion', { start: 3 }, true, half).slips).toEqual(['cronometro']);
+    expect(full('concentracion', { stir: false }, true, half).slips).toEqual(['agitar']);
+    const dry = full('concentracion', {}, false, half);
+    expect([dry.slips, dry.trials[2].time! < 23]).toEqual([['agua'], true]);
+    const cold = new KineticsRun('temperatura', 'avanzado', half);
+    for (const t of ['persulfato', 'yoduro', 'agua', 'bano'] as const) use(cold, t);
+    measure(cold, 1);
+    measure(cold, 0);
+    expect([cold.slips, cold.result! < 2]).toEqual([['frio'], true]);
+  });
+  it('si nadie mide, el ensayo se repite; y se puede detener antes de tiempo', () => {
+    const r = prepare(new KineticsRun('concentracion', 'avanzado', () => 0.5));
+    use(r, 'tubo1');
+    wait(r, 30);
+    expect([r.begin('tubo2'), r.message.includes('repetirlo')]).toEqual([false, true]);
+    use(r, 'cronometro');
+    expect([r.trials[0].poured, r.running]).toEqual([0, false]);
+    use(r, 'tubo1');
+    use(r, 'cronometro');
+    wait(r, 3);
+    use(r, 'cronometro');
+    expect([r.trials[0].time! < 4, r.slips.includes('cronometro'), r.canGrab('tubo2')]).toEqual([true, true, true]);
+  });
+  it('crea los reportes, completos y a medias', async () => {
+    const done = ITEMS.map((item) => full(item, { start: 2.5, stir: false }));
+    for (const r of done) close(r, false);
+    const left = (['basico', 'avanzado'] as const).flatMap((mode) => ITEMS.map((item) => new KineticsRun(item, mode)));
+    for (const r of left) r.finish();
+    for (const r of [...done, ...left]) expect((await buildReport(r, 'Ana')).length).toBeGreaterThan(1000);
   });
 });
 

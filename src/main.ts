@@ -19,6 +19,8 @@ import { type HeatId, HeatRun } from './heat';
 import { talkHeat } from './heat-talk';
 import { GrahamRun } from './graham';
 import { talkLaw } from './law-talk';
+import { type KineticsId, KineticsRun } from './kinetics';
+import { talkKinetics } from './kinetics-talk';
 import { SolubilityRun } from './solubility';
 import { type SolutionId, SolutionRun } from './solution';
 import { talkSolubility, talkSolution } from './solution-talk';
@@ -262,6 +264,7 @@ const newBenches = () => {
     calor: new HeatRun(activity === 'calor' ? item as HeatId : undefined, mode),
     leyes: item === 'graham' ? new GrahamRun(mode) : new MolarRun(mode),
     soluciones: item === 'dilucion' || item === 'naoh' ? new SolutionRun(item, mode) : new SolubilityRun(mode),
+    cinetica: new KineticsRun(activity === 'cinetica' ? item as KineticsId : 'concentracion', mode),
   };
 };
 let benches = newBenches();
@@ -278,7 +281,7 @@ function restart(): void {
 }
 
 let renderer: WebGLRenderer | null = null;
-const stages: Partial<Record<ActivityId | 'graham' | `soluciones-${string}`, Stage>> = {};
+const stages: Partial<Record<ActivityId | 'graham' | `soluciones-${string}` | `cinetica-${string}`, Stage>> = {};
 /** Escena en uso. */
 let lab: Stage | null = null;
 let tracker: HandTracker | null = null;
@@ -359,6 +362,11 @@ async function loadStage(id: ActivityId): Promise<Stage> {
     }
     const { SolutionLab } = await import('./solutionlab');
     return (stages[`soluciones-${item}`] ??= new SolutionLab(renderer, () => benches.soluciones as SolutionRun));
+  }
+  if (id === 'cinetica') {
+    const { KineticsLab, kineticsKey } = await import('./kineticslab');
+    const { item, count } = benches.cinetica;
+    return (stages[kineticsKey(item, count)] ??= new KineticsLab(renderer, () => benches.cinetica));
   }
   const { Storeroom } = await import('./storeroom');
   return (stages[id] ??= new Storeroom(renderer, () => sorting));
@@ -483,7 +491,7 @@ function progress(): string {
   const bench = onBench();
   if (bench) {
     const { phase, active, enough, used, wrong, stored, misstored, message, refused } = bench;
-    return [phase, active, enough, used.length, wrong.length, [...stored], misstored.length, message, refused].join(' ');
+    return [phase, active, enough, used.length, wrong.length, [...stored], misstored.length, message, refused, 'ready' in bench && bench.ready].join(' ');
   }
   return activity === 'acidos' ? `${level.phase} ${level.current?.id}` : `${sorting.phase} ${sorting.round} ${[...sorting.placed]} ${sorting.totalMisses}`;
 }
@@ -707,6 +715,7 @@ function talk(): Talk {
   if (activity === 'gases') return talkGas(benches.gases, context);
   if (activity === 'calor') return talkHeat(benches.calor, context);
   if (activity === 'leyes') return talkLaw(benches.leyes, context);
+  if (activity === 'cinetica') return talkKinetics(benches.cinetica, context);
   if (activity === 'soluciones') return benches.soluciones instanceof SolutionRun ? talkSolution(benches.soluciones, context) : talkSolubility(benches.soluciones, context);
   if (activity === 'materiales') return talkSorting();
   const { current, phase } = level;

@@ -4,7 +4,7 @@ import type { Mode } from './materials';
 import { EXERCISES } from './mixture';
 import { REACTIONS } from './precipitation';
 
-export type ActivityId = 'materiales' | 'mezcla' | 'precipitados' | 'gases' | 'acidos' | 'calor' | 'leyes' | 'soluciones';
+export type ActivityId = 'materiales' | 'mezcla' | 'precipitados' | 'gases' | 'acidos' | 'calor' | 'leyes' | 'soluciones' | 'cinetica';
 
 /** Lo que se hace en una mesa. */
 export interface Experiment {
@@ -91,6 +91,17 @@ export const LABS: Laboratory[] = [
       { name: 'Solución de NaOH', about: 'Calcula cuánto pesar, sin pistas.', mode: 'avanzado', item: 'naoh' },
     ],
   },
+  {
+    id: 'cinetica', title: 'Cinética química', short: 'Cinética', about: 'Mide qué tan rápido ocurre una reacción y qué la acelera.',
+    experiments: [
+      { name: 'Más concentrada', about: 'Compara dos mezclas que se ponen azules, con pistas.', mode: 'basico', item: 'concentracion' },
+      { name: 'Más caliente', about: 'La misma mezcla, fría y caliente, con pistas.', mode: 'basico', item: 'temperatura' },
+      { name: 'Con un catalizador', about: 'Una gota de cobre contra una de agua, con pistas.', mode: 'basico', item: 'catalizador' },
+      { name: 'Orden de la reacción', about: 'Tres ensayos con cronómetro, sin pistas y con cálculos.', mode: 'avanzado', item: 'concentracion' },
+      { name: 'Efecto de la temperatura', about: 'A 25 °C y a 45 °C, sin pistas y con cálculos.', mode: 'avanzado', item: 'temperatura' },
+      { name: 'Efecto del catalizador', about: 'Cobre, plata y agua, sin pistas y con cálculos.', mode: 'avanzado', item: 'catalizador' },
+    ],
+  },
   { title: 'Titulación', short: 'Titulación', about: 'Mide la concentración de un ácido con una base.', experiments: [] },
   { title: 'Equilibrio ácido-base', short: 'Equilibrio', about: 'Trabaja con Ka, pKa y soluciones amortiguadoras.', experiments: [] },
 ];
@@ -109,7 +120,7 @@ export const numberOf = (lab: number, experiment: number): number => {
 
 /** Claves de cuando se completaba un nivel entero, para no perder ese avance. */
 const OLD_KEYS: Record<ActivityId, string> = {
-  materiales: 'illari.materiales', mezcla: 'illari.mezcla', precipitados: 'illari.precipitados', gases: 'illari.gases', acidos: 'illari.nivel1', calor: 'illari.calor', leyes: 'illari.leyes', soluciones: 'illari.soluciones',
+  materiales: 'illari.materiales', mezcla: 'illari.mezcla', precipitados: 'illari.precipitados', gases: 'illari.gases', acidos: 'illari.nivel1', calor: 'illari.calor', leyes: 'illari.leyes', soluciones: 'illari.soluciones', cinetica: 'illari.cinetica',
 };
 const key = (id: ActivityId, experiment: number) => `illari.hecho.${id}.${experiment + 1}`;
 

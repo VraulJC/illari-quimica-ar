@@ -73,6 +73,8 @@ export interface Tool {
   heldScale: number;
   /** Se deja sobre la mesa en vez de usarse en la mano; `retira`, además, se recoge al terminar. */
   placed?: 'monta' | 'retira';
+  /** Actúa con solo tocarlo. */
+  tap?: boolean;
 }
 export interface Product {
   id: string;
@@ -460,6 +462,10 @@ export abstract class WorkBench<P extends BenchPractice> extends Stage {
       const id = this.carried(product);
       if (id && mix.canTake(id) && near(this.middle(product))) { found.product = product; found.tool = undefined; }
     }
+    if (found.tool?.tap) {
+      mix.begin(found.tool.id);
+      return found.tool.id;
+    }
     if (!found.tool && !found.product) {
       // Mientras algo sigue calentando no se usa nada más: se avisa en vez de no responder.
       if (!this.tools.some((t) => t.id === mix.active && t.placed === 'retira')) return null;
@@ -483,9 +489,10 @@ export abstract class WorkBench<P extends BenchPractice> extends Stage {
   /** Punto de la mano, medido desde la mesa. */
   private handPoint({ x, y }: Held): THREE.Vector3 { return this.toWorld(x, y, Z).sub(this.bench.position); }
 
-  private overBench(held: Held): boolean {
+  /** `using`: lo que ya se usa puede salirse un poco, por ejemplo al agitar en un extremo de la mesa. */
+  private overBench(held: Held, using = false): boolean {
     const p = this.handPoint(held);
-    return Math.abs(p.x) < COLUMN * 1.5 && p.y > -0.3 && p.y < BENCH_HEIGHT - 0.05;
+    return Math.abs(p.x) < COLUMN * 1.5 + (using ? 0.4 : 0) && p.y > -0.3 && p.y < BENCH_HEIGHT - 0.05;
   }
 
   drop(): void {
@@ -526,7 +533,7 @@ export abstract class WorkBench<P extends BenchPractice> extends Stage {
     const point = this.handPoint(held);
     const away = Math.abs(point.x - this.targetX(id));
     const using = mix.active === id;
-    const inside = this.overBench(held) && away < (using ? FAR : this.reach);
+    const inside = this.overBench(held, using) && away < (using ? FAR : this.reach);
     if (!inside) {
       held.dwell = 0;
       held.judged = false;

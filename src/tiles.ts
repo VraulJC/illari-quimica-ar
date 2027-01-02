@@ -204,6 +204,9 @@ function tunnel(p: Painter, x: number, y: number): void {
   p.rect(x - 2, y - 14, 4, 6, '#fff').rect(x + 30, y - 14, 4, 6, '#fff').rect(x + 18, y - 14, 3, 6, '#ffffff');
 }
 
+function stopwatch(p: Painter, x: number, y: number): void {
+  p.rect(x + 4, y - 13, 3, 2, '#eda033').rect(x + 2, y - 11, 7, 11, '#eda033').rect(x, y - 9, 11, 7, '#eda033').rect(x + 2, y - 9, 7, 7, '#fff').rect(x + 5, y - 8, 1, 4, '#d9503f').rect(x + 5, y - 5, 3, 1, '#d9503f');
+}
 /** Fiola, con su marca y su tapón. */
 function volumetric(p: Painter, x: number, y: number, color: string): void {
   p.rect(x + 3, y - 17, 3, 2, '#3f7fd0').rect(x + 3, y - 15, 3, 8, GLASS).rect(x + 3, y - 11, 3, 4, color).rect(x + 2, y - 8, 5, 2, color).rect(x, y - 6, 9, 5, color).rect(x + 1, y - 1, 7, 1, color)
@@ -243,6 +246,12 @@ const ON_TABLE: Record<string, (p: Painter, x: number, y: number) => void> = {
   '73': (p, x, y) => { tubes(p, x + 3, y, ['#e9f2f6', '#8cc3e6']); tubes(p, x + 19, y, ['#8cc3e6', '#e9f2f6']); dish(p, x + 38, y, '#fff'); },
   '74': (p, x, y) => { beaker(p, x + 4, y, '#dfe6a8'); volumetric(p, x + 18, y, '#cfe4ee'); volumetric(p, x + 30, y, '#cfe4ee'); flask(p, x + 46, y, '#dbe9ee'); },
   '75': (p, x, y) => { dish(p, x + 2, y, '#fff'); volumetric(p, x + 20, y, '#cfe4ee'); volumetric(p, x + 32, y, '#cfe4ee'); beaker(p, x + 48, y, '#cfe4ee'); },
+  '80': (p, x, y) => { tubes(p, x + 6, y, ['#dbe9ee', '#dbe9ee']); tubes(p, x + 22, y, ['#dbe9ee', '#1b2a6b']); stopwatch(p, x + 43, y); },
+  '81': (p, x, y) => { tubes(p, x + 6, y, ['#dbe9ee', '#1b2a6b']); beaker(p, x + 26, y, '#eda033'); stopwatch(p, x + 43, y); },
+  '82': (p, x, y) => { tubes(p, x + 6, y, ['#1b2a6b', '#dbe9ee']); flask(p, x + 25, y, '#4fa8dc'); stopwatch(p, x + 43, y); },
+  '83': (p, x, y) => { tubes(p, x + 1, y, ['#dbe9ee', '#1b2a6b']); tubes(p, x + 15, y, ['#dbe9ee', '#1b2a6b']); tubes(p, x + 29, y, ['#dbe9ee', '#dbe9ee']); stopwatch(p, x + 46, y); },
+  '84': (p, x, y) => { flask(p, x + 2, y, '#dbe9ee'); tubes(p, x + 14, y, ['#dbe9ee', '#1b2a6b']); beaker(p, x + 30, y, '#eda033'); stopwatch(p, x + 45, y); },
+  '85': (p, x, y) => { flask(p, x + 2, y, '#4fa8dc'); flask(p, x + 14, y, '#dbe9ee'); tubes(p, x + 27, y, ['#1b2a6b', '#e9df9a']); stopwatch(p, x + 45, y); },
 };
 /** De dónde salen burbujas en cada mesa: posición y color. */
 export const BUBBLES: Record<string, [number, string]> = {

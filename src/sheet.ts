@@ -58,7 +58,7 @@ export class Sheet {
 
   /** La fuente no tiene subíndices, emojis ni otros alfabetos: se adapta lo que se puede y se omite el resto. */
   clean(text: string): string {
-    const plain = text.replace(/[₀-₉]/g, (c) => String(c.charCodeAt(0) - 0x2080)).replace(/²⁺/g, '2+').replace(/⁺/g, '+').replace(/⁻/g, '-').replace(/−/g, '-').replace(/→/g, '=>');
+    const plain = text.replace(/[₀-₉]/g, (c) => String(c.charCodeAt(0) - 0x2080)).replace(/²⁺/g, '2+').replace(/⁺/g, '+').replace(/⁻([¹²³⁴-⁹])/g, (_, c: string) => `^-${c.normalize('NFKC')}`).replace(/⁻/g, '-').replace(/½/g, '1/2').replace(/−/g, '-').replace(/→/g, '=>');
     return [...plain].filter((c) => this.known.has(c.codePointAt(0)!)).join('').trim();
   }
 

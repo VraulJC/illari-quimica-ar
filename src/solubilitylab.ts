@@ -56,7 +56,7 @@ function drawChart(points: { t: number; s: number }[], known: boolean): THREE.Ca
   });
 }
 
-function buildIce(): THREE.Group {
+export function buildIce(): THREE.Group {
   const ice = new THREE.Group();
   const material = new THREE.MeshStandardMaterial({ color: 0xcfeaf7, roughness: 0.12, transparent: true, opacity: 0.8 });
   for (const [x, y, turn] of [[-0.2, -0.16, 0.2], [0.2, -0.16, -0.35], [0, 0.17, 0.5]]) {
