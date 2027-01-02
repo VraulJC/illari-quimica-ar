@@ -179,6 +179,16 @@ function burner(p: Painter, x: number, y: number): void {
 function torch(p: Painter, x: number, y: number, color: string): void {
   p.rect(x + 1, y - 2, 7, 2, '#4a5568').rect(x + 3, y - 9, 3, 7, METAL).rect(x + 2, y - 15, 5, 6, color).rect(x + 3, y - 19, 3, 5, color).rect(x + 4, y - 12, 1, 3, '#fff6d8');
 }
+/** Tira de papel con colores. */
+function strip(p: Painter, x: number, y: number): void {
+  p.block(x, y - 22, 9, 22, '#fffdf4').rect(x + 2, y - 7, 5, 2, '#1f4fc4').rect(x + 2, y - 12, 5, 2, '#d3273a').rect(x + 2, y - 17, 5, 2, '#f0b400');
+}
+/** Equipo de destilación. */
+function still(p: Painter, x: number, y: number): void {
+  p.rect(x + 3, y - 6, 3, 6, METAL).rect(x + 3, y - 9, 3, 3, '#3f8fe0').rect(x, y - 17, 9, 7, GLASS).rect(x + 1, y - 14, 7, 4, '#d3273a').rect(x + 3, y - 23, 3, 6, GLASS).rect(x + 4, y - 27, 1, 6, '#c8281e');
+  for (let i = 0; i < 6; i++) p.rect(x + 6 + i * 4, y - 22 + i, 4, 3, i && i < 5 ? '#3f8fe0' : GLASS);
+  p.rect(x + 28, y - 16, 2, 4, GLASS).rect(x + 27, y - 12, 5, 12, GLASS).rect(x + 27, y - 5, 5, 4, '#9cc9e0');
+}
 function funnel(p: Painter, x: number, y: number, color: string): void {
   p.rect(x, y - 16, 1, 16, '#4a5568').rect(x, y - 12, 4, 1, '#4a5568').rect(x - 1, y - 1, 5, 1, '#4a5568');
   p.rect(x + 3, y - 14, 9, 2, '#f7f3e6').rect(x + 4, y - 12, 7, 2, color).rect(x + 6, y - 10, 3, 2, GLASS).rect(x + 7, y - 8, 1, 2, GLASS);
@@ -316,6 +326,11 @@ const ON_TABLE: Record<string, (p: Painter, x: number, y: number) => void> = {
   '141': (p, x, y) => { dish(p, x + 2, y, '#f4f5f7'); dish(p, x + 17, y, '#3fb8a0'); torch(p, x + 42, y, '#ffb400'); },
   '142': (p, x, y) => { dish(p, x + 2, y, '#f4f5f7'); dish(p, x + 17, y, '#f4f5f7'); torch(p, x + 42, y, '#f0343a'); },
   '143': (p, x, y) => { for (const i of [0, 1, 2]) dish(p, x + 1 + i * 13, y, '#f4f5f7'); torch(p, x + 45, y, '#19d08a'); },
+  '150': (p, x, y) => { strip(p, x + 8, y); beaker(p, x + 24, y, '#dbe9ee'); p.rect(x + 42, y - 3, 12, 3, '#17181d').rect(x + 46, y - 3, 3, 3, '#f4f5f7'); },
+  '151': (p, x, y) => { beaker(p, x + 8, y, '#ffffff'); funnel(p, x + 30, y, '#ffffff'); },
+  '152': (p, x, y) => still(p, x + 12, y),
+  '153': (p, x, y) => { strip(p, x + 8, y); beaker(p, x + 22, y, '#dbe9ee'); pad(p, x + 40, y); },
+  '154': (p, x, y) => { still(p, x + 4, y); pad(p, x + 41, y); },
   '144': (p, x, y) => { for (const i of [0, 1, 2]) dish(p, x + 1 + i * 13, y, '#f4f5f7'); torch(p, x + 45, y, '#b07cff'); },
 };
 /** De dónde salen burbujas en cada mesa: posición y color. */

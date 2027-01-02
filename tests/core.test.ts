@@ -6,6 +6,7 @@ import { ElectrolysisRun, GalvanicRun } from '../src/cells';
 import { LiquidRun, SolidRun, STUFF } from '../src/density';
 import { BottleRun, gasOf, WoolRun } from '../src/mass';
 import { FlameRun, METALS, type PlaceId } from '../src/flame';
+import { boil, InkRun, INKS, MilkRun, StillRun } from '../src/still';
 import { LABS, tables } from '../src/course';
 import { GRAHAM_RACK, GrahamRun, type GrahamToolId, TRAVEL_S } from '../src/graham';
 import { CAPACITY, MolarRun, type MolarToolId, REACT_S } from '../src/molar';
@@ -1865,5 +1866,125 @@ describe('ensayo a la llama', () => {
     const left = (['aire', 'comunes', 'otras'] as const).map((i) => new FlameRun(i)).concat(new FlameRun('incognitas', 'avanzado'), new FlameRun('mezcla', 'avanzado'));
     for (const r of left) r.finish();
     for (const r of [done, ...left]) expect((await buildReport(r, 'Ana')).length).toBeGreaterThan(1000);
+  });
+});
+
+describe('destilación y cromatografía', () => {
+  type Any = InkRun | MilkRun | StillRun;
+  const run = (r: Any, until = () => false, limit = 4000) => { for (let i = 0; i < limit && r.active && !until(); i++) r.tick(0.02, 0.05); };
+  const go = (r: Any, tool: string, until?: () => boolean) => {
+    expect([tool, r.begin(tool as never), r.message]).toEqual([tool, true, r.message]);
+    run(r, until);
+    if (r.active) r.end();
+  };
+  const wait = (r: InkRun, cm: number, limit = 3000) => { for (let i = 0; i < limit && r.front < cm; i++) r.tick(0.02); };
+  const close = (r: Any) => {
+    for (const p of r.products) expect(r.store(p as never, p as never)).toBe(true);
+    if (r.mode === 'avanzado') r.calculate();
+    while (r.calculation) {
+      expect([r.calculation.question, r.calculation.options.length, new Set(r.calculation.options.map((o) => o.text)).size]).toEqual([r.calculation.question, 3, 3]);
+      r.answer(r.calculation.options.find((o) => o.correct)!);
+    }
+    expect(r.complete).toBe(true);
+  };
+  const ink = (depth = 1, out = 10) => {
+    const r = new InkRun('avanzado');
+    go(r, 'plumon');
+    go(r, 'alcohol', () => r.depth >= depth);
+    go(r, 'hoja');
+    wait(r, out);
+    return r;
+  };
+  const still = (beads = true, cold = true, stop: (r: StillRun) => boolean = (r) => r.temperature > 90) => {
+    const r = new StillRun('avanzado');
+    if (beads) go(r, 'perlas');
+    if (cold) go(r, 'llave');
+    go(r, 'mechero', () => stop(r));
+    return r;
+  };
+
+  it('en básico exigen el orden y se completan', () => {
+    const a = new InkRun();
+    expect([a.begin('hoja'), a.begin('alcohol'), a.begin('agua')]).toEqual([false, false, false]);
+    for (const t of ['plumon', 'alcohol', 'hoja']) go(a, t);
+    const before = a.wrong.length;
+    expect([a.begin('hoja'), a.wrong.length]).toEqual([false, before]);
+    for (let i = 0; i < 3000; i++) a.tick(0.02);
+    expect(a.front).toBeCloseTo(10, 0);
+    go(a, 'hoja');
+    expect([a.ready, a.step, a.slips, a.store('azul', 'rojo')]).toEqual([true, a.goals.length - 1, [], false]);
+    close(a);
+    const b = new MilkRun();
+    expect([b.begin('vaso'), b.begin('bagueta')]).toEqual([false, false]);
+    for (const t of ['vinagre', 'bagueta', 'vaso']) go(b, t);
+    expect([b.ready, b.step]).toEqual([true, b.goals.length - 1]);
+    close(b);
+    const c = new StillRun();
+    expect([c.begin('mechero'), c.begin('llave')]).toEqual([false, false]);
+    for (const t of ['perlas', 'llave', 'mechero']) go(c, t);
+    expect([c.ready, c.step, Math.round(c.collected)]).toEqual([true, c.goals.length - 1, 25]);
+    expect(c.purity).toBeGreaterThan(0.7);
+    close(c);
+  });
+  it('el Rf no depende de cuándo se saca el papel, salvo si llegó al borde', () => {
+    for (const cm of [7.5, 9, 11]) {
+      const r = ink(1, cm);
+      go(r, 'hoja');
+      expect(r.slips).toEqual([]);
+      for (const id of INKS) expect(Math.abs(r.measured(id) - r.rf[id])).toBeLessThan(0.02);
+      close(r);
+      expect(r.rightCalculations).toBe(3);
+    }
+    const late = ink(1, 11.99);
+    for (let i = 0; i < 300; i++) late.tick(0.02);
+    go(late, 'hoja');
+    expect(late.slips).toEqual(['borde']);
+    expect(late.measured('azul')).toBeGreaterThan(late.rf.azul + 0.02);
+    close(late);
+    const early = ink(1, 4);
+    go(early, 'hoja');
+    expect(early.slips).toEqual(['pronto']);
+    close(early);
+    const deep = ink(2.5, 9);
+    go(deep, 'hoja');
+    expect([deep.slips, deep.washed > 0.3]).toEqual([['sumergida'], true]);
+    close(deep);
+  });
+  it('la destilación conserva el volumen y concentra el alcohol', () => {
+    expect([boil(0).temperature, boil(1).temperature, boil(0.5).vapor > 0.5]).toEqual([100, 78.4, true]);
+    const good = still();
+    expect([good.slips, good.ready]).toEqual([[], true]);
+    expect(good.purity).toBeGreaterThan(0.7);
+    expect(good.purity).toBeLessThan(0.956);
+    for (const r of [good, still(false), still(true, false)]) expect(r.left + r.collected + r.lost).toBeCloseTo(60, 6);
+    close(good);
+    expect(good.rightCalculations).toBe(3);
+  });
+  it('cada descuido al destilar se nota', () => {
+    const good = still();
+    const jumpy = still(false);
+    expect([jumpy.slips, jumpy.purity < good.purity - 0.03]).toEqual([['perlas'], true]);
+    const warm = still(true, false);
+    expect([warm.slips, warm.collected < good.collected / 2]).toEqual([['agua'], true]);
+    const late = still(true, true, () => false);
+    expect([late.slips, late.active, late.purity < 0.6, late.begin('mechero')]).toEqual([['tarde'], null, true, false]);
+    const short = still(true, true, (r) => r.collected >= 7);
+    expect(short.slips).toEqual(['poco']);
+    // Se puede seguir mientras no se guarde nada.
+    go(short, 'mechero', () => short.temperature > 90);
+    expect(short.slips).toEqual([]);
+    for (const r of [jumpy, warm, late, short]) close(r);
+    const cold = still(true, true, (r) => r.heat > 0.5);
+    expect([cold.ready, cold.collected, cold.products]).toEqual([false, 0, []]);
+  });
+  it('crean los reportes, completos y a medias', async () => {
+    const done = ink();
+    go(done, 'hoja');
+    close(done);
+    const full = still();
+    close(full);
+    const left = [new InkRun(), new MilkRun(), new StillRun(), new InkRun('avanzado'), new StillRun('avanzado')];
+    for (const r of left) r.finish();
+    for (const r of [done, full, ...left]) expect((await buildReport(r, 'Ana')).length).toBeGreaterThan(1000);
   });
 });

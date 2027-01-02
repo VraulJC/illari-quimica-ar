@@ -32,6 +32,7 @@ En básico se ven los experimentos cortos, con pistas; en avanzado, la práctica
 13. **Densidad**: listo. Se pesa y se mide el volumen de esferas (con la regla) y piedras (por el agua que desplazan) para saber de qué material son; y se comparan líquidos con dos picnómetros. En avanzado, no poner la balanza en cero, pesar algo mojado o no llenar el picnómetro altera el resultado.
 14. **Conservación de la masa**: listo. Una botella se pesa antes y después de mezclar, con tapa y sin ella: con CaCO₃ y HCl solo baja la masa si el CO₂ puede salir. En avanzado se mide ese CO₂, y se quema lana de acero para ver que gana el oxígeno del aire. No usar la tapa, anotar antes de tiempo o pesar en caliente altera el resultado.
 15. **Ensayo a la llama**: listo. Se compara la llama amarilla con la azul y su hollín, y se reconoce el sodio, el potasio, el calcio, el estroncio, el litio y el cobre por su color. En avanzado hay muestras desconocidas, y un vidrio azul descubre al potasio escondido por el sodio. Una llama amarilla o un asa sin limpiar engañan.
+16. **Destilación y cromatografía**: listo. Se separan los colores de una tinta negra con papel y alcohol, la leche cortada con un filtro, y el alcohol del agua por destilación. En avanzado se calcula el Rf de cada color y el alcohol recuperado: hay que decidir cuándo sacar el papel y cuándo retirar el mechero.
 
 ## Cómo enseña
 

@@ -26,6 +26,8 @@ import { talkElectrolysis, talkGalvanic } from './cells-talk';
 import { LiquidRun, type SolidId, SolidRun } from './density';
 import { type FlameId, FlameRun } from './flame';
 import { talkFlame } from './flame-talk';
+import { InkRun, MilkRun, StillRun } from './still';
+import { talkInk, talkMilk, talkStill } from './still-talk';
 import { type BottleId, BottleRun, WoolRun } from './mass';
 import { talkBottle, talkWool } from './mass-talk';
 import { talkLiquid, talkSolid } from './density-talk';
@@ -276,6 +278,7 @@ const newBenches = () => {
     leyes: item === 'graham' ? new GrahamRun(mode) : new MolarRun(mode),
     soluciones: item === 'dilucion' || item === 'naoh' ? new SolutionRun(item, mode) : new SolubilityRun(mode),
     cinetica: new KineticsRun(activity === 'cinetica' ? item as KineticsId : 'concentracion', mode),
+    separar: item === 'leche' ? new MilkRun(mode) : activity === 'separar' && item === 'alcohol' ? new StillRun(mode) : new InkRun(mode),
     llama: new FlameRun(activity === 'llama' ? item as FlameId : 'aire', mode),
     masa: activity === 'masa' && item === 'lana' ? new WoolRun(mode) : new BottleRun(activity === 'masa' ? item as BottleId : 'azucar', mode),
     densidad: activity === 'densidad' && item !== 'liquidos' ? new SolidRun(item as SolidId, mode) : new LiquidRun(mode),
@@ -298,7 +301,7 @@ function restart(): void {
 }
 
 let renderer: WebGLRenderer | null = null;
-const stages: Partial<Record<ActivityId | 'graham' | `soluciones-${string}` | `cinetica-${string}` | `titulacion-${string}` | `equilibrio-${string}` | `electroquimica-${string}` | `densidad-${string}` | `masa-${string}` | `llama-${string}`, Stage>> = {};
+const stages: Partial<Record<ActivityId | 'graham' | `soluciones-${string}` | `cinetica-${string}` | `titulacion-${string}` | `equilibrio-${string}` | `electroquimica-${string}` | `densidad-${string}` | `masa-${string}` | `llama-${string}` | `separar-${string}`, Stage>> = {};
 /** Escena en uso. */
 let lab: Stage | null = null;
 let tracker: HandTracker | null = null;
@@ -390,6 +393,13 @@ async function loadStage(id: ActivityId): Promise<Stage> {
     const { item } = benches.llama;
     // Las placas de las incógnitas cambian en cada práctica: las pone la propia escena.
     return (stages[`llama-${item}`] ??= new FlameLab(renderer, () => benches.llama));
+  }
+  if (id === 'separar') {
+    const { InkLab, MilkLab, StillLab } = await import('./stilllab');
+    const { separar: run } = benches;
+    if (run instanceof MilkRun) return (stages['separar-leche'] ??= new MilkLab(renderer, () => benches.separar as MilkRun));
+    if (run instanceof StillRun) return (stages['separar-alcohol'] ??= new StillLab(renderer, () => benches.separar as StillRun));
+    return (stages[`separar-tinta-${run.mode}`] ??= new InkLab(renderer, () => benches.separar as InkRun));
   }
   if (id === 'masa') {
     const { BottleLab, WoolLab } = await import('./masslab');
@@ -541,7 +551,7 @@ function progress(): string {
   const bench = onBench();
   if (bench) {
     const { phase, active, enough, used, wrong, stored, misstored, message, refused } = bench;
-    return [phase, active, enough, used.length, wrong.length, [...stored], misstored.length, message, refused, 'ready' in bench && bench.ready, 'near' in bench && [bench.near, 'pink' in bench && bench.pink > 0], 'volume' in bench && [45, 90].filter((v) => Number(bench.volume) >= v).length].join(' ');
+    return [phase, active, enough, used.length, wrong.length, [...stored], misstored.length, message, refused, 'ready' in bench && bench.ready, 'near' in bench && [bench.near, 'pink' in bench && bench.pink > 0], 'stage' in bench && bench.stage, 'volume' in bench && [45, 90].filter((v) => Number(bench.volume) >= v).length].join(' ');
   }
   return activity === 'acidos' ? `${level.phase} ${level.current?.id}` : `${sorting.phase} ${sorting.round} ${[...sorting.placed]} ${sorting.totalMisses}`;
 }
@@ -767,6 +777,10 @@ function talk(): Talk {
   if (activity === 'leyes') return talkLaw(benches.leyes, context);
   if (activity === 'cinetica') return talkKinetics(benches.cinetica, context);
   if (activity === 'llama') return talkFlame(benches.llama, context);
+  if (activity === 'separar') {
+    const { separar: run } = benches;
+    return run instanceof InkRun ? talkInk(run, context) : run instanceof MilkRun ? talkMilk(run, context) : talkStill(run, context);
+  }
   if (activity === 'masa') return benches.masa instanceof WoolRun ? talkWool(benches.masa, context) : talkBottle(benches.masa, context);
   if (activity === 'densidad') return benches.densidad instanceof SolidRun ? talkSolid(benches.densidad, context) : talkLiquid(benches.densidad, context);
   if (activity === 'electroquimica') return benches.electroquimica instanceof GalvanicRun ? talkGalvanic(benches.electroquimica, context) : talkElectrolysis(benches.electroquimica, context);
